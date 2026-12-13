@@ -1,6 +1,6 @@
 # Hello Res
 
-[Download for Android](https://hello-res-music.vercel.app/) · [Signed releases](https://github.com/SC136/hello-res/releases) · [Website source](https://github.com/SC136/hello-res) · [Build from source](#development)
+[Download for Android](https://hello-res-music.vercel.app/) · [Signed releases](https://github.com/SC136/hello-res/releases) · [Website source](https://github.com/SC136/hello-res-website) · [Build from source](#development)
 
 Hello Res is an offline music player for Android and Windows, built with Flutter. Play your own files without an account, follow synced lyrics and explore your listening history.
 
