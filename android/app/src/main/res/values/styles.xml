@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="LaunchBase" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@drawable/launch_background</item>
+        <item name="android:colorBackground">@color/sleeve_cream</item>
+        <item name="android:statusBarColor">@color/sleeve_cream</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+    <style name="LaunchTheme" parent="@style/LaunchBase" />
+
+    <style name="NormalTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/player_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@color/player_background</item>
+    </style>
+</resources>

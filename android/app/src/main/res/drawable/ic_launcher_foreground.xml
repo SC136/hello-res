@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Keep the 256-unit master centered within Android's 108 dp adaptive layer. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="384"
+    android:viewportHeight="384">
+    <group
+        android:translateX="64"
+        android:translateY="64"
+        android:rotation="-13"
+        android:pivotX="128"
+        android:pivotY="128">
+        <path
+            android:fillType="evenOdd"
+            android:pathData="M46 143 A83 83 0 1 1 210 130 C163 100 97 106 46 143Z M117 93a11 11 0 1 0 22 0a11 11 0 1 0-22 0Z">
+            <aapt:attr name="android:fillColor">
+                <!-- The original object-bounding-box gradient in viewport coordinates. -->
+                <gradient
+                    android:type="linear"
+                    android:startX="69.0245"
+                    android:startY="42.4554"
+                    android:endX="117.7767"
+                    android:endY="166.2864">
+                    <item android:offset="0" android:color="#FF9967" />
+                    <item android:offset="0.42" android:color="#FF5835" />
+                    <item android:offset="1" android:color="#C52325" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path
+            android:fillColor="#1D1719"
+            android:pathData="M41 160Q124 101 215 150V191Q215 207 199 207H57Q41 207 41 191Z" />
+    </group>
+</vector>

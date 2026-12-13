@@ -1,0 +1,47 @@
+name: hello_res
+description: Hello Res local music player
+publish_to: none
+version: 0.6.0+20
+environment:
+  sdk: ^3.10.7
+
+dependencies:
+  flutter:
+    sdk: flutter
+  just_audio: ^0.10.6
+  just_audio_windows: ^0.2.4
+  just_audio_background:
+    path: packages/just_audio_background
+  audio_session: ^0.2.4
+  shared_preferences: ^2.5.5
+  file_picker: 10.3.10
+  audio_metadata_reader: 1.8.1
+  path_provider: 2.1.5
+  path: 1.9.1
+  crypto: ^3.0.7
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/covers/
+    - assets/audio/
+    - assets/fonts/
+  fonts:
+    - family: Allison
+      fonts:
+        - asset: assets/fonts/Allison-Regular.ttf
+    - family: DM Sans
+      fonts:
+        - asset: assets/fonts/dm-sans.ttf
+    - family: Bricolage
+      fonts:
+        - asset: assets/fonts/bricolage.ttf
+    - family: Instrument Serif
+      fonts:
+        - asset: assets/fonts/instrument-italic.ttf
+          style: italic

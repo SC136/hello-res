@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="LaunchTheme" parent="@style/LaunchBase">
+        <item name="android:windowSplashScreenBackground">@color/sleeve_cream</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="android:navigationBarColor">@color/sleeve_cream</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>
