@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:path/path.dart' as path;
 
+import 'studio_design.dart';
 import 'music.dart';
 import 'lyric_store.dart';
 import 'lyric_finder.dart';
@@ -15,6 +16,8 @@ import 'player_morph.dart';
 import 'track_swipe.dart';
 import 'widgets.dart' show Cover, surface;
 
+part 'studio.dart';
+part 'studio_art.dart';
 part 'lyrics_player.dart';
 part 'player_motion.dart';
 part 'audio_details.dart';
@@ -128,21 +131,44 @@ class NowPlaying extends StatefulWidget {
   const NowPlaying({
     super.key,
     required this.music,
+    this.lyricStore = const LyricStore(),
+    this.design,
     this.collapse,
     this.dock,
     this.expansion = 1,
   });
+  final LyricStore lyricStore;
+  final StudioDesign? design;
   final VoidCallback? collapse;
   final DockLayout? dock;
   final double expansion;
   final Music music;
 
   @override
-  State<NowPlaying> createState() => _NowPlayingState();
+  State<NowPlaying> createState() => NowPlayingState();
 }
 
-class _NowPlayingState extends State<NowPlaying>
-    with SingleTickerProviderStateMixin {
+class NowPlayingState extends State<NowPlaying> with TickerProviderStateMixin {
+  late final _reveal = AnimationController(vsync: this)
+    ..addListener(() => setState(() {}));
+  bool _showLyrics = false;
+  double get _mix => _ease.transform(_reveal.value) * extras;
+
+  bool dismissLyrics() {
+    if (!_showLyrics) return false;
+    _toggleLyrics();
+    return true;
+  }
+
+  void _toggleLyrics() {
+    setState(() => _showLyrics = !_showLyrics);
+    _reveal.animateTo(
+      _showLyrics ? 1 : 0,
+      duration: _motion(context, _showLyrics ? 420 : 340),
+    );
+  }
+
+  StudioDesign get design => widget.design ?? music.studio;
   Music get music => widget.music;
   double get t => widget.expansion;
   double get labelMotion => t + .68 * t * (1 - t);
@@ -153,6 +179,7 @@ class _NowPlayingState extends State<NowPlaying>
 
   @override
   void dispose() {
+    _reveal.dispose();
     _pulse.dispose();
     super.dispose();
   }
@@ -174,13 +201,28 @@ class _NowPlayingState extends State<NowPlaying>
   }
 
   Color _accent(Track track) {
-    final hue = HSLColor.fromColor(track.color);
+    final hue = HSLColor.fromColor(design.color ?? track.color);
+    if (design.color != null) {
+      final color = design.color!;
+      return color.computeLuminance() > .26
+          ? color
+          : Color.lerp(color, Colors.white, .52)!;
+    }
     return hue.withLightness(hue.lightness.clamp(.68, .82)).toColor();
   }
 
-  Color _wash(Track track) => HSLColor.fromColor(
-    track.color,
-  ).withSaturation(.50).withLightness(.09).toColor();
+  Color _wash(Track track) => HSLColor.fromColor(design.color ?? track.color)
+      .withSaturation(
+        design.color == null
+            ? .50
+            : HSLColor.fromColor(design.color!).saturation,
+      )
+      .withLightness(
+        design.color == null
+            ? .09
+            : HSLColor.fromColor(design.color!).lightness.clamp(0, .17),
+      )
+      .toColor();
 
   @override
   Widget build(BuildContext context) {
@@ -200,6 +242,8 @@ class _NowPlayingState extends State<NowPlaying>
                   bounds.maxWidth > 660 &&
                   bounds.maxWidth > bounds.maxHeight * 1.04;
               final compact = bounds.maxHeight < 630;
+              final custom = design.style != ArtStyle.immersive;
+              final hasStage = custom || _showLyrics || _reveal.value > 0;
               final screen = Offset.zero & bounds.biggest;
               final dock = widget.dock;
               final mini = dock?.player ?? screen;
@@ -254,14 +298,35 @@ class _NowPlayingState extends State<NowPlaying>
                             onDoubleTapDown: (details) =>
                                 _doubleTap = details.globalPosition,
                             onDoubleTap: () => _like(context, keep: true),
-                            child: _Cover(
-                              living: music.living && music.playing,
-                              preview: preview,
-                              accent: accent,
-                              wash: wash,
-                              wide: wide,
-                              expansion: t,
-                            ),
+                            child: custom && t >= .72
+                                ? ColoredBox(color: wash)
+                                : Opacity(
+                                    opacity: custom
+                                        ? 1 -
+                                              const Interval(
+                                                .22,
+                                                .72,
+                                              ).transform(t)
+                                        : 1,
+                                    child: _Cover(
+                                      living:
+                                          design.color == null &&
+                                          music.living &&
+                                          music.playing,
+                                      preview: preview,
+                                      accent: accent,
+                                      wash: wash,
+                                      wide: wide,
+                                      expansion: t,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                      ),
+                      IgnorePointer(
+                        child: ColoredBox(
+                          color: wash.withValues(
+                            alpha: custom ? 0 : _mix * (wide ? .94 : .86),
                           ),
                         ),
                       ),
@@ -277,46 +342,86 @@ class _NowPlayingState extends State<NowPlaying>
                                     MediaQuery.paddingOf(context).vertical,
                               ),
                             ),
-                            child: Padding(
-                              padding: EdgeInsets.fromLTRB(
-                                compact ? 14 : 22,
-                                compact ? 2 : 12,
-                                compact ? 14 : 22,
-                                compact ? 10 : 22,
-                              ),
-                              child: Column(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Opacity(
-                                    opacity: extras,
-                                    child: Transform.translate(
-                                      offset: Offset(0, panel.top),
-                                      child: _header(track),
-                                    ),
-                                  ),
-                                  Align(
-                                    alignment: wide
-                                        ? const Alignment(.9, 0)
-                                        : Alignment.bottomCenter,
-                                    child: SizedBox(
-                                      width: wide
-                                          ? math.min(510, bounds.maxWidth * .45)
-                                          : 500,
-                                      child: _panel(
-                                        preview,
-                                        compact,
-                                        accent,
-                                        glass,
+                            child: SizedBox(
+                              height: hasStage
+                                  ? math.max(
+                                      (compact ? 490.0 : 560.0) +
+                                          math.max(
+                                            0,
+                                            MediaQuery.textScalerOf(
+                                                  context,
+                                                ).scale(200) -
+                                                200,
+                                          ),
+                                      bounds.maxHeight -
+                                          MediaQuery.paddingOf(
+                                            context,
+                                          ).vertical,
+                                    )
+                                  : null,
+                              child: Padding(
+                                padding: EdgeInsets.fromLTRB(
+                                  compact ? 14 : 22,
+                                  compact ? 2 : 12,
+                                  compact ? 14 : 22,
+                                  compact ? 10 : 22,
+                                ),
+                                child: Column(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Opacity(
+                                      opacity: extras,
+                                      child: Transform.translate(
+                                        offset: Offset(0, panel.top),
+                                        child: _header(track),
                                       ),
                                     ),
-                                  ),
-                                ],
+                                    if (hasStage && !wide)
+                                      Expanded(
+                                        child: _stage(
+                                          preview,
+                                          wash,
+                                          accent,
+                                          custom,
+                                        ),
+                                      )
+                                    else
+                                      const SizedBox.shrink(),
+                                    Align(
+                                      alignment: wide
+                                          ? const Alignment(.9, 0)
+                                          : Alignment.bottomCenter,
+                                      child: SizedBox(
+                                        width: wide
+                                            ? math.min(
+                                                510,
+                                                bounds.maxWidth * .45,
+                                              )
+                                            : 500,
+                                        child: _panel(
+                                          preview,
+                                          compact,
+                                          accent,
+                                          glass,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
+                      if (hasStage && wide)
+                        Positioned(
+                          left: 24,
+                          top: 84,
+                          bottom: 32,
+                          width: bounds.maxWidth * .46,
+                          child: _stage(preview, wash, accent, custom),
+                        ),
                     ],
                   ),
                 ),
@@ -328,24 +433,96 @@ class _NowPlayingState extends State<NowPlaying>
     );
   }
 
+  Widget _stage(TrackPreview preview, Color wash, Color accent, bool custom) {
+    final track = music.current;
+    final amount = _mix;
+    final fade = const Interval(.25, 1).transform(amount);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (custom)
+          TickerMode(
+            enabled: amount < 1,
+            child: Opacity(
+              opacity: 1 - const Interval(0, .58).transform(amount),
+              child: Transform.scale(
+                scale: 1 - .15 * amount,
+                child: _art(preview, wash, accent),
+              ),
+            ),
+          ),
+        if (_showLyrics || _reveal.value > 0)
+          IgnorePointer(
+            ignoring: !_showLyrics,
+            child: Opacity(
+              opacity: fade,
+              child: Transform.translate(
+                offset: Offset(0, 18 * (1 - fade)),
+                child: _LyricsBody(
+                  key: ValueKey((track.id, track.modified)),
+                  music: music,
+                  track: track,
+                  store: widget.lyricStore,
+                  accent: accent,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _art(TrackPreview preview, Color wash, Color accent) => IgnorePointer(
+    child: Opacity(
+      opacity: const Interval(.34, .94, curve: Curves.easeInOut).transform(t),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: ClipRect(
+          child: preview.pages(
+            duration: _motion(context, 440),
+            artwork: true,
+            build: (song) =>
+                _StudioArt(song, design.style, music.playing, wash, accent),
+          ),
+        ),
+      ),
+    ),
+  );
+
   Widget _header(Track track) => Row(
     children: [
       PlayerButton(
-        label: 'Collapse player',
-        onTap: widget.collapse ?? () => Navigator.maybePop(context),
+        label: _showLyrics ? 'Back to player' : 'Collapse player',
+        onTap: _showLyrics
+            ? _toggleLyrics
+            : widget.collapse ?? () => Navigator.maybePop(context),
         child: const Icon(Icons.keyboard_arrow_down_rounded, size: 26),
       ),
+      const SizedBox(width: 40),
       const Expanded(
-        child: Text(
-          'NOW PLAYING',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontWeight: FontWeight.w800,
-            color: _paper,
-            fontSize: 11,
-            letterSpacing: 1.7,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            'NOW PLAYING',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              color: _paper,
+              fontSize: 11,
+              letterSpacing: 1.7,
+            ),
           ),
         ),
+      ),
+      PlayerButton(
+        label: 'Open Studio',
+        onTap: () async {
+          await Navigator.of(
+            context,
+          ).push(MaterialPageRoute<void>(builder: (_) => _Studio(music)));
+          if (mounted) setState(() {});
+        },
+        child: const Icon(Icons.tune_rounded, size: 22),
       ),
       PlayerButton(
         label: 'Song options',
@@ -371,14 +548,18 @@ class _NowPlayingState extends State<NowPlaying>
           track.title,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: _paper,
-            fontFamily: 'Instrument Serif',
-            fontStyle: FontStyle.italic,
-            fontSize: compact ? math.min(42, size) : size,
-            height: 1.05,
-            letterSpacing: -1.2,
-            shadows: const [Shadow(color: Colors.black54, blurRadius: 14)],
+          style: design.title.apply(
+            TextStyle(
+              color: _paper,
+              fontSize: lerpDouble(
+                compact ? math.min(42, size) : size,
+                28,
+                _mix,
+              ),
+              height: 1.05,
+              letterSpacing: -1.2,
+              shadows: const [Shadow(color: Colors.black54, blurRadius: 14)],
+            ),
           ),
         ),
         const SizedBox(height: 7),
@@ -391,10 +572,12 @@ class _NowPlayingState extends State<NowPlaying>
             track.artist,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 16,
-              color: Color(0xd6fff8f2),
-              fontWeight: FontWeight.w500,
+            style: design.artist.apply(
+              const TextStyle(
+                fontSize: 16,
+                color: Color(0xd6fff8f2),
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
         ),
@@ -488,10 +671,10 @@ class _NowPlayingState extends State<NowPlaying>
                   details: _details,
                 ),
                 _pill(
-                  Icons.lyrics_outlined,
+                  _showLyrics ? Icons.lyrics_rounded : Icons.lyrics_outlined,
                   'Lyrics',
-                  glass,
-                  () => _openLyrics(context, music),
+                  Color.lerp(glass, accent, .36 * _mix)!,
+                  _toggleLyrics,
                 ),
                 _pill(
                   Icons.queue_music_rounded,
@@ -1090,6 +1273,10 @@ class _TimelineState extends State<_Timeline>
       valueListenable: widget.music.progress,
       builder: (context, Duration position, _) {
         final now = preview ?? position;
+        const step = Duration(seconds: 10);
+        final before = now < step ? Duration.zero : now - step;
+        final after = now + step > total ? total : now + step;
+        String seekLabel(Duration time) => '${_time(time)} of ${_time(total)}';
         final t = widget.expansion;
         final mini = widget.dock?[DockPart.progress];
         // Align the wave's center with the mini seek bar. The timestamps
@@ -1107,16 +1294,14 @@ class _TimelineState extends State<_Timeline>
                   label: 'Seek',
                   slider: true,
                   enabled: enabled,
-                  value: '${_time(now)} of ${_time(total)}',
+                  value: seekLabel(now),
+                  increasedValue: enabled ? seekLabel(after) : null,
+                  decreasedValue: enabled ? seekLabel(before) : null,
                   onIncrease: enabled
-                      ? Haptic.select.wrap(
-                          () => _seek(now + const Duration(seconds: 10)),
-                        )
+                      ? Haptic.select.wrap(() => _seek(after))
                       : null,
                   onDecrease: enabled
-                      ? Haptic.select.wrap(
-                          () => _seek(now - const Duration(seconds: 10)),
-                        )
+                      ? Haptic.select.wrap(() => _seek(before))
                       : null,
                   child: LayoutBuilder(
                     builder: (_, bounds) {

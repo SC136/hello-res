@@ -7,15 +7,18 @@ import 'package:flutter/services.dart' show PlatformException, MethodChannel;
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'recap.dart';
+import 'studio_design.dart';
 import 'library_io.dart';
 import 'listening.dart';
 import 'portraits.dart';
-import 'now_playing.dart' show NowPlaying, LikeSurface;
+import 'player_layer.dart' show PlayerNavigation;
 import 'haptics.dart';
 import 'device_library.dart';
 import 'track.dart';
 import 'waveform.dart';
 import 'widgets.dart';
+import 'updates.dart';
 export 'track.dart';
 part 'sheets.dart';
 part 'listening_pages.dart';
@@ -25,6 +28,21 @@ part 'playback_tools.dart';
 final notices = GlobalKey<ScaffoldMessengerState>();
 
 class Music extends ChangeNotifier {
+  StudioLibrary designs = StudioLibrary();
+  StudioDesign get studio => designs.active;
+  Future<bool> saveStudio(StudioLibrary draft) async {
+    try {
+      final prefs = _prefs ?? await SharedPreferences.getInstance();
+      if (!await prefs.setString('studio.v1', draft.encode())) return false;
+      designs = draft;
+      _change();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  final navigation = PlayerNavigation();
   final listening = ListeningLog();
   final eq = AndroidEqualizer();
   bool photos = true,
@@ -215,6 +233,7 @@ class Music extends ChangeNotifier {
     );
     try {
       final p = _prefs = await SharedPreferences.getInstance();
+      designs = StudioLibrary.decode(p.getString('studio.v1'));
       photos = p.getBool('photos') ?? true;
       living = p.getBool('living') ?? true;
       trackStats = p.getBool('trackStats') ?? true;
@@ -599,7 +618,8 @@ class Music extends ChangeNotifier {
     }
   }
 
-  void showQueue(BuildContext context) => _openPage(context, _QueuePage(this));
+  void showQueue(BuildContext context) =>
+      navigation.push(context, '/queue', this, (_) => _QueuePage(this));
   void showArtist(BuildContext context, String artist) =>
       _listeningPage(context, this, artist: artist);
   void showStats(BuildContext context) => _listeningPage(context, this);

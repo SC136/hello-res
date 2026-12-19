@@ -9,6 +9,47 @@ import 'now_playing.dart';
 import 'player_morph.dart';
 import 'widgets.dart' show surface;
 
+/// Detail routes sit above the shell, sometimes with Settings or a sheet
+/// between them. Keep navigation tied to the same player across those routes.
+class PlayerNavigation {
+  final _root = GlobalKey<_PlayerLayerState>();
+  Key get rootKey => _root;
+
+  void push(
+    BuildContext context,
+    String name,
+    Music music,
+    WidgetBuilder page,
+  ) {
+    final navigator = Navigator.of(context);
+    final root = _root.currentState;
+    final tab = root?.widget.tab ?? 0;
+    void select(int index) {
+      if (root != null && root.mounted) root._returnToTab(index);
+      navigator.popUntil((route) => route.isFirst);
+    }
+
+    navigator.push(
+      MaterialPageRoute<void>(
+        settings: RouteSettings(name: name),
+        builder: (_) => Material(
+          color: surface,
+          child: ListenableBuilder(
+            listenable: music,
+            builder: (context, _) => PlayerLayer(
+              music: music,
+              tab: tab,
+              select: select,
+              detail: true,
+              child: page(context),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class PlayerLayer extends StatefulWidget {
   const PlayerLayer({
     super.key,
@@ -16,12 +57,14 @@ class PlayerLayer extends StatefulWidget {
     required this.tab,
     required this.select,
     required this.child,
+    this.detail = false,
   });
 
   final Music music;
   final int tab;
   final ValueChanged<int> select;
   final Widget child;
+  final bool detail;
 
   @override
   State<PlayerLayer> createState() => _PlayerLayerState();
@@ -30,6 +73,7 @@ class PlayerLayer extends StatefulWidget {
 class _PlayerLayerState extends State<PlayerLayer>
     with SingleTickerProviderStateMixin
     implements PlayerDrag {
+  final _player = GlobalKey<NowPlayingState>();
   final _anchors = DockAnchors();
   late final _progress = AnimationController(vsync: this);
   // The nav stays put as the expanding player covers it.
@@ -66,6 +110,20 @@ class _PlayerLayerState extends State<PlayerLayer>
   void _close() {
     _measure();
     _settle(false);
+  }
+
+  void _returnToTab(int index) {
+    // A tab selection exits the whole detail stack. Don't reveal a full
+    // player that was open underneath it, even when reselecting the same tab.
+    if (_dock != null) {
+      _progress.reset();
+      setState(() {
+        _expanded = _dragging = false;
+        _settled = true;
+        _dock = null;
+      });
+    }
+    widget.select(index);
   }
 
   @override
@@ -134,12 +192,13 @@ class _PlayerLayerState extends State<PlayerLayer>
     final inset = MediaQuery.paddingOf(context).bottom;
     return LikeSurface(
       child: PopScope(
-        canPop: !active && widget.tab == 0,
+        canPop: !active && (widget.detail || widget.tab == 0),
         onPopInvokedWithResult: (didPop, _) {
           if (didPop) return;
           if (active) {
+            if (_player.currentState?.dismissLyrics() == true) return;
             if (_expanded || _dragging) _close();
-          } else {
+          } else if (!widget.detail) {
             widget.select(0);
           }
         },
@@ -240,6 +299,7 @@ class _PlayerLayerState extends State<PlayerLayer>
                     child: AnimatedBuilder(
                       animation: _progress,
                       builder: (_, _) => NowPlaying(
+                        key: _player,
                         music: widget.music,
                         dock: dock,
                         expansion: _progress.value,

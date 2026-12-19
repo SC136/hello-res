@@ -106,7 +106,7 @@ class _DockNavigationState extends State<DockNavigation>
             return x * _tabs.length / box.maxWidth - .5;
           }
 
-          return GestureDetector(
+          final detector = GestureDetector(
             behavior: HitTestBehavior.opaque,
             excludeFromSemantics: true,
             dragStartBehavior: DragStartBehavior.down,
@@ -151,6 +151,12 @@ class _DockNavigationState extends State<DockNavigation>
                 ],
               ),
             ),
+          );
+          // An accepted drag can still get onHorizontalDragEnd on pointer
+          // cancellation. Restore the selected tab before that callback.
+          return Listener(
+            onPointerCancel: (_) => _finish(cancel: true),
+            child: detector,
           );
         },
       ),

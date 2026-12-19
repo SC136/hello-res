@@ -3,62 +3,6 @@ part of 'music.dart';
 void _openPage(BuildContext context, Widget page) =>
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
 
-class _PagePlayer extends StatelessWidget {
-  const _PagePlayer(this.m);
-  final Music m;
-  @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-    decoration: BoxDecoration(
-      color: Color.lerp(surface, m.current.color, .15),
-      borderRadius: BorderRadius.circular(24),
-    ),
-    child: ListTile(
-      leading: Cover(m.current, size: 42),
-      title: Text(
-        m.current.title,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      subtitle: Text(
-        m.current.artist,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      onTap: () => _openPage(
-        context,
-        ListenableBuilder(
-          listenable: m,
-          builder: (_, _) => Scaffold(
-            body: LikeSurface(child: NowPlaying(music: m)),
-          ),
-        ),
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton.filled(
-            tooltip: m.playing ? 'Pause' : 'Play',
-            onPressed: Haptic.press.wrap(m.toggle),
-            style: IconButton.styleFrom(
-              backgroundColor: m.current.color,
-              foregroundColor: surface,
-            ),
-            icon: Icon(
-              m.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-            ),
-          ),
-          IconButton(
-            tooltip: 'Next',
-            onPressed: Haptic.press.wrap(m.next),
-            icon: const Icon(Icons.skip_next_rounded),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
 class _Settings extends StatelessWidget {
   const _Settings(this.m);
   final Music m;
@@ -274,18 +218,9 @@ class _Settings extends StatelessWidget {
                   onTap: () => m.showImport(context),
                 ),
               ]),
-              const SafeArea(
-                top: false,
-                child: Padding(
-                  padding: EdgeInsets.all(28),
-                  child: Center(
-                    child: Text(
-                      'Hello Res   ·   0.6.0',
-                      style: TextStyle(color: muted),
-                    ),
-                  ),
-                ),
-              ),
+              if (Platform.isAndroid)
+                group('Updates', [const UpdateSettings()]),
+              const SafeArea(top: false, child: SizedBox(height: 32)),
             ],
           ),
         ],
@@ -543,84 +478,81 @@ class _QueuePage extends StatelessWidget {
   const _QueuePage(this.m);
   final Music m;
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: m,
-    builder: (_, _) => Scaffold(
-      appBar: AppBar(
-        title: Text('Play queue', style: heading(25)),
-        actions: [
-          if (m.shuffle)
-            const Padding(
-              padding: EdgeInsets.only(right: 18),
-              child: Icon(Icons.shuffle),
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text('Play queue', style: heading(25)),
+      actions: [
+        if (m.shuffle)
+          const Padding(
+            padding: EdgeInsets.only(right: 18),
+            child: Icon(Icons.shuffle),
+          ),
+      ],
+    ),
+    body: SafeArea(
+      child: Column(
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 4, 16, 16),
+            child: Text(
+              'Drag to reorder · Swipe left to remove',
+              style: TextStyle(color: muted),
             ),
+          ),
+          Expanded(
+            child: ReorderableListView.builder(
+              padding: const EdgeInsets.only(bottom: 184),
+              buildDefaultDragHandles: false,
+              itemCount: m.queue.length,
+              onReorder: (from, to) => m._edit(from, to > from ? to - 1 : to),
+              itemBuilder: (_, i) {
+                final t = m.queue[i];
+                return Dismissible(
+                  key: ValueKey('${t.id}:$i'),
+                  direction: i == m.index
+                      ? DismissDirection.none
+                      : DismissDirection.endToStart,
+                  background: const ColoredBox(
+                    color: Color(0xff802c34),
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Icon(Icons.delete_outline),
+                      ),
+                    ),
+                  ),
+                  confirmDismiss: (_) async {
+                    await m._edit(i, null);
+                    return false;
+                  },
+                  child: ListTile(
+                    leading: Cover(t),
+                    title: Text(
+                      t.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: m.index == i ? t.color : cream),
+                    ),
+                    subtitle: Text(
+                      t.artist,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: ReorderableDragStartListener(
+                      index: i,
+                      child: const Padding(
+                        padding: EdgeInsets.all(10),
+                        child: Icon(Icons.drag_handle),
+                      ),
+                    ),
+                    onTap: () => m.playAt(i),
+                  ),
+                );
+              },
+            ),
+          ),
         ],
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 4, 16, 16),
-              child: Text(
-                'Drag to reorder · Swipe left to remove',
-                style: TextStyle(color: muted),
-              ),
-            ),
-            Expanded(
-              child: ReorderableListView.builder(
-                buildDefaultDragHandles: false,
-                itemCount: m.queue.length,
-                onReorder: (from, to) => m._edit(from, to > from ? to - 1 : to),
-                itemBuilder: (_, i) {
-                  final t = m.queue[i];
-                  return Dismissible(
-                    key: ValueKey('${t.id}:$i'),
-                    direction: i == m.index
-                        ? DismissDirection.none
-                        : DismissDirection.endToStart,
-                    background: const ColoredBox(
-                      color: Color(0xff802c34),
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: Padding(
-                          padding: EdgeInsets.all(24),
-                          child: Icon(Icons.delete_outline),
-                        ),
-                      ),
-                    ),
-                    confirmDismiss: (_) async {
-                      await m._edit(i, null);
-                      return false;
-                    },
-                    child: ListTile(
-                      leading: Cover(t),
-                      title: Text(
-                        t.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: m.index == i ? t.color : cream),
-                      ),
-                      subtitle: Text(
-                        t.artist,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      trailing: ReorderableDragStartListener(
-                        index: i,
-                        child: const Padding(
-                          padding: EdgeInsets.all(10),
-                          child: Icon(Icons.drag_handle),
-                        ),
-                      ),
-                      onTap: () => m.playAt(i),
-                    ),
-                  );
-                },
-              ),
-            ),
-            _PagePlayer(m),
-          ],
-        ),
       ),
     ),
   );

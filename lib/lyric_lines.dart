@@ -128,7 +128,7 @@ class _LyricLinesState extends State<LyricLines> {
                       },
                 child: Padding(
                   padding: EdgeInsets.symmetric(
-                    horizontal: 24,
+                    horizontal: 2,
                     vertical: timed ? 11 : 5,
                   ),
                   child: AnimatedScale(

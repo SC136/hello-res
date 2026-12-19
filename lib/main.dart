@@ -10,6 +10,7 @@ import 'home.dart';
 import 'music.dart';
 import 'opening.dart';
 import 'widgets.dart';
+import 'updates.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -75,6 +76,38 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       HardwareKeyboard.instance.addHandler(_desktopKey);
     }
     unawaited(music.init());
+    unawaited(_checkUpdates());
+  }
+
+  Future<void> _checkUpdates() async {
+    if (!Platform.isAndroid) return;
+    final release = await updates.check();
+    if (!mounted || release == null) return;
+    notices.currentState?.showSnackBar(
+      SnackBar(
+        content: Text('Hello Res ${release.version} is available'),
+        duration: const Duration(seconds: 10),
+        action: SnackBarAction(
+          label: 'View',
+          onPressed: () {
+            if (!mounted) return;
+            showDialog<void>(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                title: const Text('Updates'),
+                content: const SingleChildScrollView(child: UpdateSettings()),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('Close'),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
   }
 
   bool _desktopKey(KeyEvent event) {
@@ -102,6 +135,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       music.refreshOnResume();
+      unawaited(_checkUpdates());
     } else {
       music.savePosition();
     }
@@ -140,6 +174,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                 LibraryTab(music: music, onSearch: () => select(1)),
               ];
               return PlayerLayer(
+                key: music.navigation.rootKey,
                 music: music,
                 tab: tab,
                 select: select,

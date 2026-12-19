@@ -42,6 +42,24 @@ void main() {
     expect(mini, expanded ? findsNothing : findsOneWidget);
   }
 
+  testWidgets('Android Back closes inline lyrics before the player', (
+    tester,
+  ) async {
+    final music = await mount(tester);
+    await tester.tap(mini);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lyrics').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Back to player'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expectExpanded(true);
+    expect(music.position, const Duration(seconds: 37));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expectExpanded(false);
+  });
+
   testWidgets('Chevron and Android back both return to the mini player', (
     tester,
   ) async {

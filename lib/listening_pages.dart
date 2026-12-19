@@ -10,11 +10,11 @@ String _elapsed(int ms) {
 
 void _listeningPage(BuildContext context, Music music, {String? artist}) {
   music.listening.checkpoint();
-  Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      settings: RouteSettings(name: artist == null ? '/stats' : '/artist'),
-      builder: (_) => _ListeningPage(music, artist),
-    ),
+  music.navigation.push(
+    context,
+    artist == null ? '/stats' : '/artist',
+    music,
+    (_) => _ListeningPage(music, artist),
   );
 }
 
@@ -71,31 +71,21 @@ class _ListeningPageState extends State<_ListeningPage> {
   );
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: m,
-    builder: (_, _) {
-      final name = widget.artist;
-      return Scaffold(
-        backgroundColor: surface,
-        body: SafeArea(
-          top: false,
-          child: Column(
-            children: [
-              Expanded(
-                child: CustomScrollView(
-                  slivers: [
-                    if (name != null) ...artist(name) else ...stats(),
-                    const SliverToBoxAdapter(child: SizedBox(height: 24)),
-                  ],
-                ),
-              ),
-              _PagePlayer(m),
-            ],
-          ),
+  Widget build(BuildContext context) {
+    final name = widget.artist;
+    return Scaffold(
+      backgroundColor: surface,
+      body: SafeArea(
+        top: false,
+        child: CustomScrollView(
+          slivers: [
+            if (name != null) ...artist(name) else ...stats(),
+            const SliverToBoxAdapter(child: SizedBox(height: 184)),
+          ],
         ),
-      );
-    },
-  );
+      ),
+    );
+  }
 
   List<Widget> artist(String name) {
     final tracks = m.tracks
@@ -405,6 +395,24 @@ class _ListeningPageState extends State<_ListeningPage> {
           title: Text('Listening stats', style: heading(22)),
         ),
         actions: [
+          IconButton(
+            tooltip: 'Share recap',
+            icon: const Icon(Icons.ios_share_rounded),
+            onPressed: () {
+              m.listening.checkpoint();
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => RecapPage(
+                    log: m.listening,
+                    tracks: m.tracks.toList(),
+                    start: day == null ? first : days[day],
+                    end: day == null ? days.last : days[day],
+                    monthly: monthly,
+                  ),
+                ),
+              );
+            },
+          ),
           IconButton(
             tooltip: 'Timeline',
             onPressed: () => m.timeline(context),

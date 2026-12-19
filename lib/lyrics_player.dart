@@ -1,146 +1,5 @@
 part of 'now_playing.dart';
 
-void _openLyrics(BuildContext context, Music music) {
-  Navigator.of(context).push(
-    PageRouteBuilder<void>(
-      transitionDuration: _motion(context, 550),
-      reverseTransitionDuration: _motion(context, 460),
-      pageBuilder: (_, _, _) => LyricsPlayer(music: music),
-      transitionsBuilder: (_, animation, _, child) {
-        final enter = animation.drive(CurveTween(curve: _ease));
-        return FadeTransition(
-          opacity: enter,
-          child: SlideTransition(
-            position: Tween(
-              begin: const Offset(0, .055),
-              end: Offset.zero,
-            ).animate(enter),
-            child: child,
-          ),
-        );
-      },
-    ),
-  );
-}
-
-class LyricsPlayer extends StatelessWidget {
-  const LyricsPlayer({
-    super.key,
-    required this.music,
-    this.store = const LyricStore(),
-  });
-  final Music music;
-  final LyricStore store;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    resizeToAvoidBottomInset: false,
-    body: ListenableBuilder(
-      listenable: music,
-      builder: (context, _) {
-        final track = music.current;
-        final hue = HSLColor.fromColor(track.color);
-        final accent = hue
-            .withLightness(hue.lightness.clamp(.73, .84))
-            .toColor();
-        final base = hue.withSaturation(.46).withLightness(.09).toColor();
-        final glass = Color.lerp(base, accent, .16)!;
-        final image = track.image;
-        final height =
-            MediaQuery.sizeOf(context).height -
-            MediaQuery.paddingOf(context).vertical;
-        final short = height < 520;
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            AnimatedContainer(duration: _motion(context, 640), color: base),
-            RepaintBoundary(
-              child: AnimatedSwitcher(
-                duration: _motion(context, 650),
-                child: image == null
-                    ? null
-                    : SizedBox.expand(
-                        key: ValueKey(image),
-                        child: Image(
-                          image: ResizeImage.resizeIfNeeded(16, null, image),
-                          fit: BoxFit.cover,
-                          filterQuality: FilterQuality.medium,
-                          excludeFromSemantics: true,
-                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                        ),
-                      ),
-              ),
-            ),
-            AnimatedContainer(
-              duration: _motion(context, 640),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    base.withValues(alpha: .69),
-                    base.withValues(alpha: .87),
-                    const Color(0xfa100f12),
-                  ],
-                  stops: const [0, .51, 1],
-                ),
-              ),
-            ),
-            SafeArea(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 600),
-                  child: Column(
-                    children: [
-                      Expanded(
-                        child: _LyricsBody(
-                          key: ValueKey((track.id, track.modified)),
-                          track: track,
-                          music: music,
-                          store: store,
-                          accent: accent,
-                          short: short,
-                        ),
-                      ),
-                      if (height >= 300)
-                        Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            22,
-                            0,
-                            22,
-                            short ? 4 : 20,
-                          ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (!short) ...[
-                                _Timeline(
-                                  key: ValueKey(track.id),
-                                  music: music,
-                                  accent: accent,
-                                  pulse: const AlwaysStoppedAnimation(1.0),
-
-                                  expansion: 1,
-                                  dock: null,
-                                ),
-                                const SizedBox(height: 14),
-                              ],
-                              _transport(music, true, accent, glass),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    ),
-  );
-}
-
 enum _LyricAction { find, importFile, remove }
 
 class _LyricsBody extends StatefulWidget {
@@ -150,13 +9,11 @@ class _LyricsBody extends StatefulWidget {
     required this.track,
     required this.store,
     required this.accent,
-    required this.short,
   });
   final Music music;
   final Track track;
   final LyricStore store;
   final Color accent;
-  final bool short;
 
   @override
   State<_LyricsBody> createState() => _LyricsBodyState();
@@ -268,91 +125,17 @@ class _LyricsBodyState extends State<_LyricsBody> {
 
   @override
   Widget build(BuildContext context) {
-    final track = widget.track;
     final lyrics = _lyrics;
-    final small = widget.short;
     return Column(
       children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(5, small ? 0 : 12, 6, small ? 0 : 14),
-          child: Row(
+        if (lyrics != null)
+          Row(
             children: [
-              IconButton(
-                tooltip: 'Back to player',
-                onPressed: Haptic.select.wrap(
-                  () => Navigator.of(context).pop(),
-                ),
-                icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 28),
-              ),
-              Cover(track, size: small ? 36 : 46, radius: 10),
-              const SizedBox(width: 13),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      track.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: _paper,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -.55,
-                      ),
-                    ),
-                    Text(
-                      track.artist,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              PopupMenuButton<_LyricAction>(
-                tooltip: 'Lyrics options',
-                enabled: !_busy && !_loading,
-                onSelected: _act,
-                icon: const Icon(Icons.more_horiz_rounded),
-                itemBuilder: (_) => [
-                  const PopupMenuItem(
-                    value: _LyricAction.find,
-                    child: Text('Find lyrics on LRCLIB'),
-                  ),
-                  const PopupMenuItem(
-                    value: _LyricAction.importFile,
-                    child: Text('Import .lrc or .txt'),
-                  ),
-                  if (lyrics?.source.saved == true)
-                    const PopupMenuItem(
-                      value: _LyricAction.remove,
-                      child: Text('Remove saved lyrics'),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        if (lyrics != null && !small)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 4, 24, 2),
-            child: Row(
-              children: [
-                Icon(
-                  lyrics.sheet.synced
-                      ? Icons.lyrics_rounded
-                      : Icons.notes_rounded,
-                  color: widget.accent,
-                  size: 17,
-                ),
-                const SizedBox(width: 7),
-                Text(
+                child: Text(
                   lyrics.sheet.synced ? 'SYNCED LYRICS' : 'LYRICS',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: widget.accent,
                     fontSize: 11,
@@ -360,13 +143,9 @@ class _LyricsBodyState extends State<_LyricsBody> {
                     letterSpacing: 1.3,
                   ),
                 ),
-                const Spacer(),
-                Text(
-                  lyrics.source.label,
-                  style: const TextStyle(color: Colors.white60, fontSize: 12),
-                ),
-              ],
-            ),
+              ),
+              _options(),
+            ],
           ),
         Expanded(
           child: AnimatedSwitcher(
@@ -388,33 +167,52 @@ class _LyricsBodyState extends State<_LyricsBody> {
     );
   }
 
+  Widget _options() => PopupMenuButton<_LyricAction>(
+    tooltip: 'Lyrics options',
+    enabled: !_busy && !_loading,
+    onSelected: _act,
+    child: SizedBox(
+      height: 48,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            _lyrics?.source.label ?? 'Lyrics options',
+            style: const TextStyle(color: Colors.white70, fontSize: 13),
+          ),
+          const Icon(
+            Icons.keyboard_arrow_down_rounded,
+            size: 18,
+            color: Colors.white70,
+          ),
+        ],
+      ),
+    ),
+    itemBuilder: (_) => [
+      const PopupMenuItem(
+        value: _LyricAction.find,
+        child: Text('Find lyrics on LRCLIB'),
+      ),
+      const PopupMenuItem(
+        value: _LyricAction.importFile,
+        child: Text('Import .lrc or .txt'),
+      ),
+      if (_lyrics?.source.saved == true)
+        const PopupMenuItem(
+          value: _LyricAction.remove,
+          child: Text('Remove saved lyrics'),
+        ),
+    ],
+  );
+
   Widget _empty() {
     final demo = widget.track.demo;
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(26, 22, 26, 28),
+        padding: const EdgeInsets.symmetric(vertical: 8),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (!widget.short) ...[
-              Transform.rotate(
-                angle: -.065,
-                child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(18),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Colors.black38,
-                        blurRadius: 24,
-                        offset: Offset(0, 10),
-                      ),
-                    ],
-                  ),
-                  child: Cover(widget.track, size: 102, radius: 18),
-                ),
-              ),
-              const SizedBox(height: 28),
-            ],
             Text(
               demo
                   ? 'Instrumental'
@@ -425,7 +223,7 @@ class _LyricsBodyState extends State<_LyricsBody> {
               style: const TextStyle(
                 fontFamily: 'Instrument Serif',
                 fontStyle: FontStyle.italic,
-                fontSize: 46,
+                fontSize: 36,
                 height: 1.06,
                 letterSpacing: -1,
                 color: _paper,
@@ -443,8 +241,10 @@ class _LyricsBodyState extends State<_LyricsBody> {
                 height: 1.45,
               ),
             ),
-            if (!demo) ...[
-              const SizedBox(height: 26),
+            if (demo)
+              _options()
+            else ...[
+              const SizedBox(height: 16),
               FilledButton.icon(
                 onPressed: _busy ? null : () => _act(_LyricAction.find),
                 style: FilledButton.styleFrom(

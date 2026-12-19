@@ -239,6 +239,10 @@ class _TrackSwipeState extends State<TrackSwipe>
     _slide.value = value;
   }
 
+  void _cancel() {
+    if (_dragging) _settle(false);
+  }
+
   void _end(DragEndDetails details) {
     if (!_dragging) return;
     final v = details.primaryVelocity ?? 0;
@@ -291,29 +295,32 @@ class _TrackSwipeState extends State<TrackSwipe>
   }
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    excludeFromSemantics: true,
-    dragStartBehavior: DragStartBehavior.down,
-    onHorizontalDragStart: _begin,
-    onHorizontalDragUpdate: _move,
-    onHorizontalDragCancel: () {
-      if (_dragging) _settle(false);
-    },
-    onHorizontalDragEnd: _end,
-    child: AnimatedBuilder(
-      animation: Listenable.merge([music, _slide]),
-      builder: (context, _) {
-        final value = _slide.value;
-        return widget.builder(
-          context,
-          TrackPreview(
-            _source ?? music.current,
-            value == 0 ? null : _destination,
-            value,
-          ),
-        );
-      },
+  Widget build(BuildContext context) => Listener(
+    // Flutter ends an accepted drag even on pointer cancellation. Roll the
+    // preview back before the recognizer can commit a track change.
+    onPointerCancel: (_) => _cancel(),
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      dragStartBehavior: DragStartBehavior.down,
+      onHorizontalDragStart: _begin,
+      onHorizontalDragUpdate: _move,
+      onHorizontalDragCancel: _cancel,
+      onHorizontalDragEnd: _end,
+      child: AnimatedBuilder(
+        animation: Listenable.merge([music, _slide]),
+        builder: (context, _) {
+          final value = _slide.value;
+          return widget.builder(
+            context,
+            TrackPreview(
+              _source ?? music.current,
+              value == 0 ? null : _destination,
+              value,
+            ),
+          );
+        },
+      ),
     ),
   );
 }

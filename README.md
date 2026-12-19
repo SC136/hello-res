@@ -4,6 +4,19 @@
 
 Hello Res is an offline music player for Android and Windows, built with Flutter. Play your own files without an account, follow synced lyrics and explore your listening history.
 
+## New in 0.7.0
+
+- Open Studio from Now Playing to switch between Immersive, Cookie and Type, customize colors and fonts, and save presets. Cookie rotates the scalloped frame while the cover stays upright.
+- Tap Lyrics to read along without leaving Now Playing. The seek bar and playback controls stay in place.
+- Open Listening Stats → Share to preview a Recap card, choose the date range and visible stats, then save a PNG or share it through Android.
+- Artist, Listening Stats and Queue now share the main mini-player and its gestures.
+
+## Android updates
+
+On launch or resume, Hello Res checks the latest stable GitHub release once a day. The request contains no music or listening history. Turn this off or check manually in **Settings → Updates**. Tap **Update to…** to download the APK. If Android asks for permission to install from Hello Res, allow it, return and tap the update again. Android asks you to confirm installation.
+
+For releases, increase both the version and Android build number. Publish a stable tag `vX.Y.Z` with `Hello-Res-X.Y.Z-Android.apk` signed by the existing release key. Previews only accept a separate `Hello-Res-X.Y.Z-Preview.apk` on that release with the matching preview package and signature. The app verifies the GitHub asset size and SHA-256 digest before checking the Android package, version and signer.
+
 ## Android player
 
 - Open Settings from the gear on Home. Playback speed, the Android equalizer, crossfade, haptics, living backgrounds, word highlighting and privacy preferences are saved locally. Drag the sleep timer dial to set 1–120 minutes. The timer fades app volume over its last 30 seconds.

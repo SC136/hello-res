@@ -14,14 +14,10 @@ class DeviceArt {
   DeviceArt(this.sessionUri, this.load);
   final Uri sessionUri;
   final Future<void> Function(DeviceArt) load;
-  bool _requested = false;
+  Future<void>? _request;
   String? file;
   Color? color;
-  void request() {
-    if (_requested) return;
-    _requested = true;
-    load(this);
-  }
+  Future<void> request() => _request ??= load(this);
 }
 
 class Track {

@@ -1,5 +1,9 @@
 package dev.swar.hello_res
 
+import android.content.ClipData
+import android.content.Intent
+import androidx.core.content.FileProvider
+import java.io.File
 import android.os.Build
 import android.os.Bundle
 import android.view.HapticFeedbackConstants as Feedback
@@ -19,10 +23,33 @@ class MainActivity : AudioServiceActivity() {
 
     private var waveform: WaveformChannel? = null
     private var deviceMusic: DeviceMusicChannel? = null
+    private var updates: MethodChannel? = null
+    private var recap: MethodChannel? = null
     private var haptics: MethodChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        updates = updateChannel(flutterEngine.dartExecutor.binaryMessenger)
+        recap = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.swar.hello_res/recap").also {
+            it.setMethodCallHandler { call, result ->
+                if (call.method != "share") return@setMethodCallHandler result.notImplemented()
+                try {
+                    val file = File(cacheDir, "recaps/${call.arguments as Long}.png")
+                    require(file.isFile)
+                    val uri = FileProvider.getUriForFile(this, "$packageName.recaps", file)
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "image/png"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        clipData = ClipData.newUri(contentResolver, "Hello Res Recap", uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(Intent.createChooser(send, "Share recap"))
+                    result.success(null)
+                } catch (e: Exception) {
+                    result.error("share", "Unable to open sharing", null)
+                }
+            }
+        }
         waveform = WaveformChannel(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         deviceMusic = DeviceMusicChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         haptics = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.swar.hello_res/haptics").also {
@@ -50,6 +77,10 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        updates?.setMethodCallHandler(null)
+        updates = null
+        recap?.setMethodCallHandler(null)
+        recap = null
         haptics?.setMethodCallHandler(null)
         haptics = null
         waveform?.close()
