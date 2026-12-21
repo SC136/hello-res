@@ -1,7 +1,20 @@
 part of 'music.dart';
 
-void _openPage(BuildContext context, Widget page) =>
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+void _openPage(BuildContext context, Widget page) {
+  if (desktopLayout(context)) {
+    final theme = Theme.of(context);
+    _desktopDialog<void>(
+      context,
+      Theme(
+        data: theme.copyWith(scaffoldBackgroundColor: Colors.transparent),
+        child: page,
+      ),
+      width: 680,
+    );
+    return;
+  }
+  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+}
 
 class _Settings extends StatelessWidget {
   const _Settings(this.m);
@@ -75,28 +88,28 @@ class _Settings extends StatelessWidget {
     builder: (_, _) => Scaffold(
       body: CustomScrollView(
         slivers: [
-          SliverAppBar.large(
-            pinned: true,
-            title: Text('Settings', style: heading(29)),
-          ),
+          if (desktopLayout(context))
+            SliverAppBar(
+              pinned: true,
+              toolbarHeight: 76,
+              automaticallyImplyLeading: false,
+              title: Text('Settings', style: heading(32)),
+              backgroundColor: const Color(0xff211f22),
+              actions: const [CloseButton(), SizedBox(width: 14)],
+            )
+          else
+            SliverAppBar.large(
+              pinned: true,
+              title: Text('Settings', style: heading(29)),
+            ),
           SliverList.list(
             children: [
               group('Playback', [
-                choice<double>(
-                  'Playback speed',
-                  m.speed,
-                  {
-                    for (final n in [.5, .75, 1.0, 1.25, 1.5, 1.75, 2.0])
-                      n: '$n×',
-                  },
-                  (v) {
-                    m._cancelMix();
-                    m.speed = v;
-                    m._audio?.setSpeed(v);
-                    m._prefs?.setDouble('speed', v);
-                  },
-                ),
-                if (Platform.isAndroid)
+                choice<double>('Playback speed', m.speed, {
+                  for (final n in {.5, .75, 1.0, 1.25, 1.5, 1.75, 2.0, m.speed})
+                    n: '$n×',
+                }, m.setSpeed),
+                if (Platform.isAndroid || Platform.isLinux)
                   choice<int>(
                     'Crossfade',
                     m.crossfade,
@@ -478,82 +491,107 @@ class _QueuePage extends StatelessWidget {
   const _QueuePage(this.m);
   final Music m;
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text('Play queue', style: heading(25)),
-      actions: [
-        if (m.shuffle)
-          const Padding(
-            padding: EdgeInsets.only(right: 18),
-            child: Icon(Icons.shuffle),
-          ),
-      ],
-    ),
-    body: SafeArea(
-      child: Column(
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 4, 16, 16),
-            child: Text(
-              'Drag to reorder · Swipe left to remove',
-              style: TextStyle(color: muted),
+  Widget build(BuildContext context) {
+    final desktop = desktopLayout(context);
+    return Scaffold(
+      appBar: AppBar(
+        toolbarHeight: desktop ? 84 : kToolbarHeight,
+        title: Text('Play queue', style: heading(desktop ? 34 : 25)),
+        actions: [
+          if (m.shuffle)
+            const Padding(
+              padding: EdgeInsets.only(right: 18),
+              child: Icon(Icons.shuffle),
             ),
-          ),
-          Expanded(
-            child: ReorderableListView.builder(
-              padding: const EdgeInsets.only(bottom: 184),
-              buildDefaultDragHandles: false,
-              itemCount: m.queue.length,
-              onReorder: (from, to) => m._edit(from, to > from ? to - 1 : to),
-              itemBuilder: (_, i) {
-                final t = m.queue[i];
-                return Dismissible(
-                  key: ValueKey('${t.id}:$i'),
-                  direction: i == m.index
-                      ? DismissDirection.none
-                      : DismissDirection.endToStart,
-                  background: const ColoredBox(
-                    color: Color(0xff802c34),
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Icon(Icons.delete_outline),
-                      ),
-                    ),
-                  ),
-                  confirmDismiss: (_) async {
-                    await m._edit(i, null);
-                    return false;
-                  },
-                  child: ListTile(
-                    leading: Cover(t),
-                    title: Text(
-                      t.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: m.index == i ? t.color : cream),
-                    ),
-                    subtitle: Text(
-                      t.artist,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    trailing: ReorderableDragStartListener(
-                      index: i,
-                      child: const Padding(
-                        padding: EdgeInsets.all(10),
-                        child: Icon(Icons.drag_handle),
-                      ),
-                    ),
-                    onTap: () => m.playAt(i),
-                  ),
-                );
-              },
-            ),
-          ),
         ],
       ),
-    ),
-  );
+      body: SafeArea(
+        child: Column(
+          children: [
+            if (!desktop)
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 4, 16, 16),
+                child: Text(
+                  'Drag to reorder · Swipe left to remove',
+                  style: TextStyle(color: muted),
+                ),
+              ),
+            Expanded(
+              child: ReorderableListView.builder(
+                padding: EdgeInsets.fromLTRB(
+                  desktop ? 16 : 0,
+                  0,
+                  desktop ? 16 : 0,
+                  184,
+                ),
+                buildDefaultDragHandles: false,
+                itemCount: m.queue.length,
+                onReorder: (from, to) => m._edit(from, to > from ? to - 1 : to),
+                itemBuilder: (_, i) {
+                  final t = m.queue[i];
+                  return Dismissible(
+                    key: ValueKey('${t.id}:$i'),
+                    direction: i == m.index
+                        ? DismissDirection.none
+                        : DismissDirection.endToStart,
+                    background: const ColoredBox(
+                      color: Color(0xff802c34),
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Icon(Icons.delete_outline),
+                        ),
+                      ),
+                    ),
+                    confirmDismiss: (_) async {
+                      await m._edit(i, null);
+                      return false;
+                    },
+                    child: ListTile(
+                      leading: Cover(t, size: desktop ? 56 : 48),
+                      title: Text(
+                        t.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: m.index == i ? t.color : cream,
+                          fontSize: desktop ? 18 : null,
+                          fontWeight: desktop ? FontWeight.w700 : null,
+                        ),
+                      ),
+                      subtitle: Text(
+                        t.artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (desktop && i != m.index)
+                            IconButton(
+                              tooltip: 'Remove from queue',
+                              onPressed: () => m._edit(i, null),
+                              icon: const Icon(Icons.close_rounded, size: 20),
+                            ),
+                          ReorderableDragStartListener(
+                            index: i,
+                            child: const Padding(
+                              padding: EdgeInsets.all(10),
+                              child: Icon(Icons.drag_handle),
+                            ),
+                          ),
+                        ],
+                      ),
+                      onTap: () => m.playAt(i),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

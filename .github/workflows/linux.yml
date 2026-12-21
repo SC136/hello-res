@@ -1,0 +1,71 @@
+name: Linux
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      FLUTTER_SUPPRESS_ANALYTICS: "true"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install build and packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang cmake ninja-build pkg-config libgtk-3-dev libmpv2 \
+            curl unzip xz-utils desktop-file-utils flatpak squashfs-tools \
+            meson python3-jinja2 libpulse-dev libfontconfig1-dev libfribidi-dev \
+            libharfbuzz-dev libfreetype-dev libvulkan-dev \
+            xvfb xauth dbus-x11 playerctl pulseaudio pulseaudio-utils libgl1-mesa-dri libgles2 libegl1
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Install Flutter
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --location --retry 3 --output flutter.tar.xz \
+            https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.38.8-stable.tar.xz
+          echo '68f702b9ea9b63259924bf6cb2330e0f6e076898958709dd28571f27bcf12fba  flutter.tar.xz' | sha256sum --check -
+          tar -xf flutter.tar.xz
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Resolve locked dependencies
+        run: flutter pub get --enforce-lockfile
+      - name: Analyze
+        run: flutter analyze --no-pub
+      - name: Test Dart
+        run: flutter test --no-pub
+      - name: Test Rust waveform decoder
+        run: cargo test --locked --manifest-path linux/rust/Cargo.toml
+      - name: Build Linux release
+        run: flutter build linux --release --no-pub
+      - name: Package Linux release
+        run: bash tool/linux/package.sh tar deb appimage flatpak
+      - name: Check packages and play the demo through the AppImage
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          GDK_BACKEND: x11
+        run: |
+          (cd build/linux/dist && sha256sum --check SHA256SUMS)
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=hello_res_test
+          pactl set-default-sink hello_res_test
+          timeout 60 xvfb-run -a dbus-run-session -- bash tool/linux/smoke.sh build/linux/dist/*.AppImage
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: hello-res-linux-x86_64
+          path: build/linux/dist/*
+          if-no-files-found: error
+          compression-level: 0

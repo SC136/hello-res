@@ -119,7 +119,13 @@ class RenderMovingPart extends RenderProxyBox {
 }
 
 class MiniLabels extends StatelessWidget {
-  const MiniLabels({super.key, required this.title, required this.artist});
+  const MiniLabels({
+    super.key,
+    required this.title,
+    required this.artist,
+    this.large = false,
+  });
+  final bool large;
   final String title, artist;
 
   @override
@@ -131,8 +137,8 @@ class MiniLabels extends StatelessWidget {
         title,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
-          fontSize: 15,
+        style: TextStyle(
+          fontSize: large ? 18 : 15,
           fontWeight: FontWeight.w700,
           letterSpacing: -.35,
         ),
@@ -142,7 +148,10 @@ class MiniLabels extends StatelessWidget {
         artist,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 13, color: Color(0xffd1ccce)),
+        style: TextStyle(
+          fontSize: large ? 15 : 13,
+          color: const Color(0xffd1ccce),
+        ),
       ),
     ],
   );

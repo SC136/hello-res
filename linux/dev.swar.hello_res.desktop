@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Hello Res
+GenericName=Music Player
+Comment=Play local music and follow synced lyrics
+Exec=hello_res %f
+Icon=dev.swar.hello_res
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+MimeType=audio/mpeg;audio/flac;audio/mp4;audio/aac;audio/x-wav;audio/ogg;audio/opus;audio/webm;
+Keywords=Music;Audio;Lyrics;
+StartupWMClass=dev.swar.hello_res

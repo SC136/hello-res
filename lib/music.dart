@@ -2,14 +2,19 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show AppExitType;
+import 'package:dbus/dbus.dart';
+import 'package:path/path.dart' as p;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show PlatformException, MethodChannel;
+import 'package:flutter/services.dart'
+    show PlatformException, MethodChannel, ServicesBinding;
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'recap.dart';
 import 'studio_design.dart';
 import 'library_io.dart';
+import 'linux_audio.dart' show LinuxShuffleOrder;
 import 'listening.dart';
 import 'portraits.dart';
 import 'player_layer.dart' show PlayerNavigation;
@@ -24,6 +29,7 @@ part 'sheets.dart';
 part 'listening_pages.dart';
 part 'settings.dart';
 part 'playback_tools.dart';
+part 'mpris.dart';
 
 final notices = GlobalKey<ScaffoldMessengerState>();
 
@@ -60,6 +66,31 @@ class Music extends ChangeNotifier {
 
   bool _editing = false;
   double _gain = 1;
+  double _volume = 1;
+  double _mixFraction = 0;
+  MprisService? _mpris;
+
+  double get volume => _volume;
+  void setVolume(double value) {
+    if (!value.isFinite) return;
+    _volume = value.clamp(0.0, 1.0);
+    _applyVolume();
+    _change();
+  }
+
+  void _applyVolume() {
+    _audio?.setVolume(_volume * _gain * (1 - _mixFraction));
+    _incoming?.setVolume(_volume * _mixFraction);
+  }
+
+  void setSpeed(double value) {
+    if (!value.isFinite || value < .5 || value > 2) return;
+    _cancelMix();
+    speed = value;
+    _audio?.setSpeed(value);
+    _prefs?.setDouble('speed', value);
+    _change();
+  }
 
   void settings(BuildContext context) => _openPage(context, _Settings(this));
   void timeline(BuildContext context) =>
@@ -225,6 +256,7 @@ class Music extends ChangeNotifier {
   }
 
   Future<void> init() async {
+    var resume = Duration.zero;
     _device.listen(
       onChange: () {
         if (_ready) unawaited(scanPhone());
@@ -265,8 +297,16 @@ class Music extends ChangeNotifier {
       }
       final saved = _resolve(p.getStringList('queue') ?? []);
       queue = saved.isEmpty ? tracks : saved;
-      final i = queue.indexWhere((t) => t.id == p.getString('current'));
-      index = i < 0 ? 0 : i;
+      final id = p.getString('current');
+      final slot = p.getInt('queueIndex') ?? -1;
+      // Play next can put the same song in the queue more than once.
+      final i = slot >= 0 && slot < queue.length && queue[slot].id == id
+          ? slot
+          : queue.indexWhere((t) => t.id == id);
+      if (i >= 0) {
+        index = i;
+        resume = Duration(milliseconds: p.getInt('position') ?? 0);
+      }
     } catch (e) {
       debugPrint('Library restore: $e');
       _notice('Couldn’t restore your library.');
@@ -353,16 +393,23 @@ class Music extends ChangeNotifier {
         }),
         a.errorStream.listen((error) {
           debugPrint('Audio: $error');
+          if (!_loadingQueue) _resetFailedPlayback();
           _notice('Couldn’t play this file. Check its location or format.');
         }),
       ]);
-      await _load(
-        queue,
-        index,
-        autoplay: false,
-        resume: Duration(milliseconds: _prefs?.getInt('position') ?? 0),
-      );
+      await _load(queue, index, autoplay: false, resume: resume);
       if (Platform.isAndroid) unawaited(_restoreEq());
+      if (Platform.isLinux && !_disposed) {
+        final service = _mpris = MprisService(this);
+        unawaited(service.start());
+        _subscriptions.add(
+          a.positionDiscontinuityStream.listen((event) {
+            if (event.reason == PositionDiscontinuityReason.seek) {
+              service.seeked(event.event.updatePosition);
+            }
+          }),
+        );
+      }
     } catch (e) {
       debugPrint('Audio unavailable: $e');
       _notice('Audio is unavailable. Check your output device.');
@@ -416,6 +463,7 @@ class Music extends ChangeNotifier {
       await a.setAudioSources(
         queue.map(_source).toList(),
         initialIndex: start,
+        shuffleOrder: Platform.isLinux ? LinuxShuffleOrder() : null,
         initialPosition: resume,
       );
       if (request != _request || _disposed) return;
@@ -431,6 +479,7 @@ class Music extends ChangeNotifier {
     } catch (e) {
       if (request == _request) {
         debugPrint('Track load: $e');
+        _resetFailedPlayback();
         _notice('Couldn’t open this track. Try another song.');
       }
     } finally {
@@ -442,10 +491,30 @@ class Music extends ChangeNotifier {
     }
   }
 
+  // A failed mpv open can leave just_audio's play intent set. Force the
+  // next Play or Skip to reload the queue instead of resuming a stale source.
+  void _resetFailedPlayback() {
+    if (!Platform.isLinux || _disposed) return;
+    _loaded = false;
+    _cancelMix();
+    unawaited(
+      _audio?.pause().catchError((Object error) {
+        debugPrint('Pause after playback error: $error');
+      }),
+    );
+    playing = busy = false;
+    progress.value = duration = Duration.zero;
+    _syncListening();
+    _change();
+  }
+
   void _start() {
+    final request = _request;
     unawaited(
       _audio?.play().catchError((Object e) {
+        if (request != _request || _disposed) return;
         debugPrint('Playback: $e');
+        _resetFailedPlayback();
         _notice('Playback failed. Try another song.');
       }),
     );
@@ -460,15 +529,34 @@ class Music extends ChangeNotifier {
     _prefs?.setInt('position', 0);
   }
 
-  void savePosition() {
+  // Remove libmpv's native callbacks before GTK shuts down the Dart engine.
+  Future<void> prepareForExit() async {
+    await savePosition();
+    _checkpoint?.cancel();
+    _sleep?.cancel();
+    _mix?.cancel();
+    _loaded = false;
+    final players = [_audio, _incoming].whereType<AudioPlayer>();
+    _audio = _incoming = null;
+    await Future.wait(_subscriptions.map((s) => s.cancel()));
+    await Future.wait(players.map((player) => player.dispose()));
+  }
+
+  Future<void> savePosition() async {
     _saveListening();
-    if (!_loaded || _loadingQueue) return;
-    _prefs?.setString('current', current.id);
-    _prefs?.setStringList('queue', queue.map((t) => t.id).toList());
-    _prefs?.setInt(
-      'position',
-      position >= duration ? 0 : position.inMilliseconds,
-    );
+    final prefs = _prefs;
+    if (!_loaded || _loadingQueue || prefs == null) return;
+    final at = playbackPosition;
+    try {
+      await Future.wait([
+        prefs.setString('current', current.id),
+        prefs.setInt('queueIndex', index),
+        prefs.setStringList('queue', queue.map((t) => t.id).toList()),
+        prefs.setInt('position', at >= duration ? 0 : at.inMilliseconds),
+      ]);
+    } catch (e) {
+      debugPrint('Playback checkpoint: $e');
+    }
   }
 
   void play(List<Track> songs, int at) {
@@ -496,6 +584,7 @@ class Music extends ChangeNotifier {
       await _audio!.seek(Duration.zero, index: at);
       _start();
     } catch (e) {
+      _resetFailedPlayback();
       _notice('Couldn’t skip to this track.');
     }
   }
@@ -539,6 +628,7 @@ class Music extends ChangeNotifier {
     try {
       await _audio!.seek(Duration.zero, index: at);
     } catch (e) {
+      _resetFailedPlayback();
       _notice('Couldn’t skip to this track.');
     }
   }
@@ -559,7 +649,14 @@ class Music extends ChangeNotifier {
       milliseconds: value.inMilliseconds.clamp(0, duration.inMilliseconds),
     );
     progress.value = to;
-    _audio?.seek(to);
+    final request = _request;
+    unawaited(
+      _audio?.seek(to).catchError((Object e) {
+        if (request != _request || _disposed) return;
+        _resetFailedPlayback();
+        _notice('Couldn’t seek in this track.');
+      }),
+    );
     if (!playing && _loaded && !_loadingQueue) savePosition();
   }
 
@@ -571,14 +668,16 @@ class Music extends ChangeNotifier {
     await _audio?.setShuffleModeEnabled(shuffle);
   }
 
-  void toggleRepeat() {
+  void toggleRepeat() => _setRepeat((repeat + 1) % 3);
+
+  void _setRepeat(int value) {
     _cancelMix();
-    repeat = (repeat + 1) % 3;
+    repeat = value;
     _audio?.setLoopMode([LoopMode.off, LoopMode.all, LoopMode.one][repeat]);
     _change();
   }
 
-  void toggleLike() => _like(current);
+  void toggleLike([Track? track]) => _like(track ?? current);
   void _like(Track song) {
     if (!_likes.add(song.id)) _likes.remove(song.id);
     _prefs?.setStringList('likes', _likes.toList());
@@ -591,6 +690,40 @@ class Music extends ChangeNotifier {
     _change();
   }
 
+  /// Opens a local desktop file, reusing its existing library entry if present.
+  Future<bool> openFile(String path) async {
+    if (importing || _disposed) return false;
+    importing = true;
+    _change();
+    try {
+      final file = File(path).absolute;
+      if (!await file.exists()) return false;
+      final added = await _io.importFile(tracks, file.path);
+      if (_disposed) return false;
+      if (added.isNotEmpty) await _addTracks(added);
+      final at = tracks.indexWhere(
+        (t) => !t.demo && p.equals(t.source, file.path),
+      );
+      if (_disposed || at < 0) return false;
+      play(tracks, at);
+      return true;
+    } catch (e) {
+      debugPrint('Open file: $e');
+      return false;
+    } finally {
+      importing = false;
+      _change();
+    }
+  }
+
+  Future<void> _addTracks(List<Track> added) async {
+    final updated = [...added, ..._manual];
+    await _io.save(updated);
+    _manual = updated;
+    _rebuildCatalog();
+    if (hasAccess) await scanPhone();
+  }
+
   Future<void> _import(bool folder) async {
     if (importing) return;
     importing = true;
@@ -601,11 +734,7 @@ class Music extends ChangeNotifier {
         _notice('No new tracks added.');
         return;
       }
-      final updated = [...added, ..._manual];
-      await _io.save(updated);
-      _manual = updated;
-      _rebuildCatalog();
-      if (hasAccess) await scanPhone();
+      await _addTracks(added);
       _notice(
         'Added ${added.length} ${added.length == 1 ? 'track' : 'tracks'} to Library',
       );
@@ -642,6 +771,7 @@ class Music extends ChangeNotifier {
       JustAudioBackground.setShuffle = null;
       JustAudioBackground.setFavorite = null;
     }
+    _mpris?.dispose();
     _device.dispose();
     _checkpoint?.cancel();
     _sleep?.cancel();

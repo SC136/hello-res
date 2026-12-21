@@ -70,11 +70,8 @@ class LibraryIO {
         throw const FileSystemException('Cannot read these files');
       }
     }
-    final root = (await getApplicationSupportDirectory()).path;
-    final known = existing.map((t) => t.id).toSet();
-    final List<_Song> songs;
     try {
-      songs = await Isolate.run(() => _scan(files, directory, root, known));
+      return await _import(existing, files, directory);
     } finally {
       // Android's picker copies each selection into its own temporary cache.
       // The permanent copies live under application support, outside that cache.
@@ -86,7 +83,20 @@ class LibraryIO {
         }
       }
     }
+  }
 
+  /// Open a local file supplied by the desktop without showing a picker.
+  Future<List<Track>> importFile(List<Track> existing, String path) =>
+      _import(existing, [p.absolute(path)], null);
+
+  Future<List<Track>> _import(
+    List<Track> existing,
+    List<String> files,
+    String? directory,
+  ) async {
+    final root = (await getApplicationSupportDirectory()).path;
+    final known = existing.map((t) => t.id).toSet();
+    final songs = await Isolate.run(() => _scan(files, directory, root, known));
     final colors = <String, Color?>{
       for (final track in existing)
         if (!track.demo && track.artwork != null) track.artwork!: track.color,
@@ -151,11 +161,29 @@ Future<List<_Song>> _scan(
   String root,
   Set<String> known,
 ) async {
+  var failed = false;
+  var foundExisting = false;
+  final covers = <String, String>{};
   if (directory != null) {
-    for (final file in Directory(
-      directory,
-    ).listSync(recursive: true, followLinks: false)) {
-      if (file is File && _supported(file.path)) files.add(file.path);
+    // Keep readable albums even if a nested folder is inaccessible. Avoid
+    // following symlinks outside the directory selected in the picker.
+    final entries = Directory(directory)
+        .list(recursive: true, followLinks: false)
+        .handleError((Object _) {
+          failed = true;
+        }, test: (error) => error is FileSystemException);
+    await for (final file in entries) {
+      if (file is! File) continue;
+      if (_supported(file.path)) {
+        files.add(file.path);
+      } else if (_coverName.hasMatch(p.basename(file.path))) {
+        final folder = file.parent.path;
+        final previous = covers[folder];
+        if (previous == null ||
+            file.path.toLowerCase().compareTo(previous.toLowerCase()) < 0) {
+          covers[folder] = file.path;
+        }
+      }
     }
     files.sort();
   }
@@ -164,7 +192,6 @@ Future<List<_Song>> _scan(
     ..createSync(recursive: true);
   final audio = Directory(p.join(root, 'audio'));
   if (Platform.isAndroid) audio.createSync(recursive: true);
-  var failed = false;
   for (final path in files) {
     if (!_supported(path)) {
       failed = true;
@@ -182,7 +209,10 @@ Future<List<_Song>> _scan(
           ? await sha256.bind(file.openRead()).first
           : sha256.convert(utf8.encode(p.canonicalize(path)));
       final id = 'local-$digest';
-      if (known.contains(id)) continue;
+      if (known.contains(id)) {
+        foundExisting = true;
+        continue;
+      }
       var source = file;
       if (Platform.isAndroid) {
         final dest = p.join(
@@ -207,14 +237,14 @@ Future<List<_Song>> _scan(
                 ? 'Unknown album'
                 : p.basename(file.parent.path)),
         genre: _clean(tags?.genres.firstOrNull) ?? '',
-        cover: _cover(tags, artwork, directory != null ? file.parent : null),
+        cover: _cover(tags, artwork) ?? covers[file.parent.path],
       ));
       known.add(id);
     } on FileSystemException {
       failed = true;
     }
   }
-  if (failed && songs.isEmpty) {
+  if (failed && songs.isEmpty && !foundExisting) {
     throw const FileSystemException(
       'No readable audio files could be imported',
     );
@@ -236,7 +266,12 @@ AudioMetadata? _tags(File source) {
   }
 }
 
-String? _cover(AudioMetadata? tags, Directory artwork, Directory? folder) {
+final _coverName = RegExp(
+  r'^(cover|folder)\.(jpe?g|png|webp)$',
+  caseSensitive: false,
+);
+
+String? _cover(AudioMetadata? tags, Directory artwork) {
   final pictures = tags?.pictures;
   try {
     if (pictures != null && pictures.isNotEmpty) {
@@ -254,17 +289,6 @@ String? _cover(AudioMetadata? tags, Directory artwork, Directory? folder) {
       );
       if (!file.existsSync()) file.writeAsBytesSync(image.bytes);
       return file.path;
-    }
-    if (folder != null) {
-      for (final name in [
-        'cover.jpg',
-        'folder.jpg',
-        'cover.png',
-        'folder.png',
-      ]) {
-        final file = File(p.join(folder.path, name));
-        if (file.existsSync()) return file.path;
-      }
     }
   } on FileSystemException {
     return null;

@@ -1,21 +1,42 @@
 part of 'music.dart';
 
-Future<T?> _sheet<T>(BuildContext context, Widget child) =>
-    showModalBottomSheet<T>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      useSafeArea: true,
-      constraints: const BoxConstraints(maxWidth: 620),
-      backgroundColor: const Color(0xff231f21),
-      builder: (ctx) => SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-          child: child,
-        ),
-      ),
+Future<T?> _sheet<T>(BuildContext context, Widget child) {
+  if (desktopLayout(context)) {
+    return _desktopDialog<T>(
+      context,
+      Padding(padding: const EdgeInsets.fromLTRB(8, 24, 8, 8), child: child),
     );
+  }
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    useSafeArea: true,
+    constraints: const BoxConstraints(maxWidth: 620),
+    backgroundColor: const Color(0xff231f21),
+    builder: (ctx) => SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+        child: child,
+      ),
+    ),
+  );
+}
+
+Future<T?> _desktopDialog<T>(
+  BuildContext context,
+  Widget child, {
+  double width = 540,
+}) => showDialog<T>(
+  context: context,
+  builder: (context) => Dialog(
+    backgroundColor: Colors.transparent,
+    elevation: 0,
+    constraints: BoxConstraints(maxWidth: width, maxHeight: 800),
+    child: Frosted(radius: 26, color: const Color(0xda231f21), child: child),
+  ),
+);
 
 Widget _title(String name) => Padding(
   padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
@@ -68,7 +89,7 @@ void _importSheet(BuildContext context, Music m) {
           'Choose audio files',
           () => m._import(false),
         ),
-        if (Platform.isWindows)
+        if (Platform.isWindows || Platform.isLinux)
           (Icons.folder_open_rounded, 'Choose a folder', () => m._import(true)),
       ]),
     ),
