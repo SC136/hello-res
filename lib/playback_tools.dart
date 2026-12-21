@@ -22,7 +22,7 @@ extension _PlaybackTools on Music {
     _sleep?.cancel();
     _gain = 1;
     _cancelMix();
-    _audio?.setVolume(1);
+    _audio?.setVolume(_volume);
     bedtime = minutes == 0
         ? null
         : DateTime.now().add(Duration(minutes: minutes));
@@ -33,13 +33,13 @@ extension _PlaybackTools on Music {
       if (left > 30000) return;
       _cancelMix();
       _gain = (left / 30000).clamp(0.0, 1.0);
-      _audio?.setVolume(_gain);
+      _applyVolume();
       if (left <= 0) {
         timer.cancel();
         bedtime = null;
         await _audio?.pause();
         _gain = 1;
-        await _audio?.setVolume(1);
+        await _audio?.setVolume(_volume);
         _change();
       }
     });
@@ -88,7 +88,8 @@ extension _PlaybackTools on Music {
     if (incoming == null) return;
     _mix?.cancel();
     _incoming = null;
-    _audio?.setVolume(_gain);
+    _mixFraction = 0;
+    _applyVolume();
     unawaited(incoming.dispose());
   }
 
@@ -100,7 +101,7 @@ extension _PlaybackTools on Music {
         repeat == 2 ||
         _gain < 1 ||
         queue.length < 2 ||
-        !Platform.isAndroid) {
+        !(Platform.isAndroid || Platform.isLinux)) {
       return;
     }
     final next = player.nextIndex;
@@ -150,18 +151,27 @@ extension _PlaybackTools on Music {
             }),
           );
         }
-        final f = (1 - left / span).clamp(0.0, 1.0);
-        player.setVolume(1 - f);
-        incoming.setVolume(f);
-        if (left <= 140) {
+        _mixFraction = (1 - left / span).clamp(0.0, 1.0);
+        _applyVolume();
+        // mpv starts the next file while its output buffer still contains
+        // the end of this one. Hand off before the native playlist advances.
+        if (left <= (Platform.isLinux ? 360 : 140)) {
           tick.cancel();
           final at = incoming.position;
           // Keep the outgoing track muted until the primary decoder seeks.
           if (player.nextIndex == next && player.playing) {
             unawaited(
-              player.seek(at, index: next).whenComplete(() {
-                if (_incoming == incoming) _cancelMix();
-              }),
+              player
+                  .seek(at, index: next)
+                  .catchError((Object error) {
+                    if (_incoming == incoming) {
+                      _skipOverlap = pair;
+                      debugPrint('Crossfade: $error');
+                    }
+                  })
+                  .whenComplete(() {
+                    if (_incoming == incoming) _cancelMix();
+                  }),
             );
           } else {
             _cancelMix();

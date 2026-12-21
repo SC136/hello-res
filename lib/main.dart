@@ -1,6 +1,6 @@
 import 'dart:io';
 import 'dart:async';
-import 'dart:ui' show PointerDeviceKind;
+import 'dart:ui' show AppExitResponse, PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio_background/just_audio_background.dart';
@@ -8,12 +8,14 @@ import 'browse.dart';
 import 'player_layer.dart';
 import 'home.dart';
 import 'music.dart';
+import 'linux_audio.dart';
 import 'opening.dart';
 import 'widgets.dart';
 import 'updates.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isLinux) LinuxAudio.register();
   if (Platform.isAndroid) {
     await JustAudioBackground.init(
       androidNotificationChannelId: 'dev.swar.hello_res.playback',
@@ -24,11 +26,12 @@ Future<void> main() async {
       artDownscaleHeight: 512,
     );
   }
-  runApp(const HelloRes());
+  runApp(HelloRes(initialFile: Platform.isLinux ? args.firstOrNull : null));
 }
 
 class HelloRes extends StatelessWidget {
-  const HelloRes({super.key});
+  const HelloRes({super.key, this.initialFile});
+  final String? initialFile;
   @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
@@ -55,12 +58,13 @@ class HelloRes extends StatelessWidget {
         contentTextStyle: TextStyle(color: cream, fontFamily: 'DM Sans'),
       ),
     ),
-    home: const Shell(),
+    home: Shell(initialFile: initialFile),
   );
 }
 
 class Shell extends StatefulWidget {
-  const Shell({super.key});
+  const Shell({super.key, this.initialFile});
+  final String? initialFile;
   @override
   State<Shell> createState() => _ShellState();
 }
@@ -72,11 +76,18 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (Platform.isWindows) {
+    if (Platform.isWindows || Platform.isLinux) {
       HardwareKeyboard.instance.addHandler(_desktopKey);
     }
-    unawaited(music.init());
+    unawaited(_initializeMusic());
     unawaited(_checkUpdates());
+  }
+
+  Future<void> _initializeMusic() async {
+    await music.init();
+    if (!mounted) return;
+    final file = widget.initialFile;
+    if (file != null) await music.openFile(File(file).absolute.path);
   }
 
   Future<void> _checkUpdates() async {
@@ -111,24 +122,71 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   }
 
   bool _desktopKey(KeyEvent event) {
-    if (event is! KeyDownEvent ||
-        FocusManager.instance.primaryFocus?.context
-                ?.findAncestorWidgetOfExactType<EditableText>() !=
-            null) {
+    if (event is! KeyDownEvent || event.synthesized) return false;
+    final focus = FocusManager.instance.primaryFocus?.context;
+    if (focus?.findAncestorWidgetOfExactType<EditableText>() != null) {
       return false;
+    }
+    final keyboard = HardwareKeyboard.instance;
+    if (Platform.isLinux &&
+        (keyboard.isAltPressed ||
+            keyboard.isMetaPressed ||
+            keyboard.isShiftPressed)) {
+      return false;
+    }
+    if (Platform.isLinux && keyboard.isControlPressed) {
+      switch (event.logicalKey) {
+        case LogicalKeyboardKey.arrowLeft:
+          music.previous();
+        case LogicalKeyboardKey.arrowRight:
+          music.next();
+        case LogicalKeyboardKey.arrowUp:
+        case LogicalKeyboardKey.arrowDown:
+          final step = event.logicalKey == LogicalKeyboardKey.arrowUp
+              ? .05
+              : -.05;
+          music.setVolume((music.volume + step).clamp(0.0, 1.0));
+        case LogicalKeyboardKey.keyO:
+          if (ModalRoute.isCurrentOf(context) != true) return false;
+          music.showImport(context);
+        default:
+          return false;
+      }
+      return true;
     }
     switch (event.logicalKey) {
       case LogicalKeyboardKey.space:
       case LogicalKeyboardKey.mediaPlayPause:
         music.toggle();
+      case LogicalKeyboardKey.mediaPlay:
+        if (!music.playing) music.toggle();
+      case LogicalKeyboardKey.mediaPause:
+        if (music.playing) music.toggle();
       case LogicalKeyboardKey.mediaTrackNext:
         music.next();
       case LogicalKeyboardKey.mediaTrackPrevious:
         music.previous();
+      case LogicalKeyboardKey.arrowLeft:
+      case LogicalKeyboardKey.arrowRight:
+        if (!Platform.isLinux ||
+            ModalRoute.isCurrentOf(context) != true ||
+            focus?.findAncestorWidgetOfExactType<Slider>() != null) {
+          return false;
+        }
+        final seconds = event.logicalKey == LogicalKeyboardKey.arrowLeft
+            ? -5
+            : 5;
+        music.seek(music.playbackPosition + Duration(seconds: seconds));
       default:
         return false;
     }
     return true;
+  }
+
+  @override
+  Future<AppExitResponse> didRequestAppExit() async {
+    if (Platform.isLinux) await music.prepareForExit();
+    return AppExitResponse.exit;
   }
 
   @override
@@ -143,7 +201,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    if (Platform.isWindows) {
+    if (Platform.isWindows || Platform.isLinux) {
       HardwareKeyboard.instance.removeHandler(_desktopKey);
     }
     WidgetsBinding.instance.removeObserver(this);

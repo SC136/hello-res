@@ -82,21 +82,11 @@ class _Settings extends StatelessWidget {
           SliverList.list(
             children: [
               group('Playback', [
-                choice<double>(
-                  'Playback speed',
-                  m.speed,
-                  {
-                    for (final n in [.5, .75, 1.0, 1.25, 1.5, 1.75, 2.0])
-                      n: '$n×',
-                  },
-                  (v) {
-                    m._cancelMix();
-                    m.speed = v;
-                    m._audio?.setSpeed(v);
-                    m._prefs?.setDouble('speed', v);
-                  },
-                ),
-                if (Platform.isAndroid)
+                choice<double>('Playback speed', m.speed, {
+                  for (final n in {.5, .75, 1.0, 1.25, 1.5, 1.75, 2.0, m.speed})
+                    n: '$n×',
+                }, m.setSpeed),
+                if (Platform.isAndroid || Platform.isLinux)
                   choice<int>(
                     'Crossfade',
                     m.crossfade,

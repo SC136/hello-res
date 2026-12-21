@@ -19,6 +19,12 @@ dependencies:
   path_provider: 2.1.5
   path: 1.9.1
   crypto: ^3.0.7
+  dbus: ^0.7.15
+  ffi: ^2.1.4
+  just_audio_platform_interface: ^4.6.0
+  media_kit: ^1.2.6
+  synchronized: ^3.4.0
+  media_kit_libs_linux: ^1.2.1
 
 dev_dependencies:
   flutter_test:

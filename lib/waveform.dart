@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'linux_waveform.dart';
 import 'track.dart';
 
 const waveformBarCount = 37;
@@ -45,10 +46,15 @@ List<double> waveformLevels(List<double> energy) {
 
 class Waveform extends ValueNotifier<List<double>?> {
   Waveform({Future<Directory> Function()? cacheDirectory})
-    : _cacheDirectory = cacheDirectory ?? getTemporaryDirectory,
+    : _cacheDirectory =
+          cacheDirectory ??
+          (Platform.isLinux
+              ? getApplicationCacheDirectory
+              : getTemporaryDirectory),
       super(null);
 
   static const _bridge = MethodChannel('dev.swar.hello_res/waveform');
+  final _linux = Platform.isLinux ? LinuxWaveform() : null;
   final Future<Directory> Function() _cacheDirectory;
   static int _serial = 0;
   int? _active;
@@ -67,7 +73,9 @@ class Waveform extends ValueNotifier<List<double>?> {
   void _cancel() {
     final id = _active;
     _active = null;
-    if (id != null) {
+    if (_linux != null) {
+      _linux.cancel();
+    } else if (id != null) {
       unawaited(
         _bridge
             .invokeMethod<void>('cancel', {'request': id})
@@ -79,7 +87,7 @@ class Waveform extends ValueNotifier<List<double>?> {
   Future<File?> _cache(Track track, String path) async {
     try {
       // Imported Android tracks have immutable content IDs. Include the file
-      // stamp too, since a Windows user may replace audio at the same path.
+      // stamp too, since a desktop user may replace audio at the same path.
       final stamp = track.demo
           ? 'demo-1'
           : track.fromPhone
@@ -96,7 +104,7 @@ class Waveform extends ValueNotifier<List<double>?> {
 
   Future<void> _analyze(Track track, int id) async {
     try {
-      final path = track.demo && Platform.isWindows
+      final path = track.demo && (Platform.isWindows || Platform.isLinux)
           ? p.join(
               p.dirname(Platform.resolvedExecutable),
               'data',
@@ -122,11 +130,13 @@ class Waveform extends ValueNotifier<List<double>?> {
         }
       }
       if (_active != id) return;
-      final energy = await _bridge.invokeMethod<Float64List>('analyze', {
-        'path': path,
-        'asset': track.demo,
-        'request': id,
-      });
+      final energy = _linux != null
+          ? await _linux.analyze(path)
+          : await _bridge.invokeMethod<Float64List>('analyze', {
+              'path': path,
+              'asset': track.demo,
+              'request': id,
+            });
       if (_active != id || energy == null || energy.isEmpty) return;
       final levels = energy.length > 90000
           ? await compute(waveformLevels, energy)

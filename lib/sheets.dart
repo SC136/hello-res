@@ -68,7 +68,7 @@ void _importSheet(BuildContext context, Music m) {
           'Choose audio files',
           () => m._import(false),
         ),
-        if (Platform.isWindows)
+        if (Platform.isWindows || Platform.isLinux)
           (Icons.folder_open_rounded, 'Choose a folder', () => m._import(true)),
       ]),
     ),
