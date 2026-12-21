@@ -63,7 +63,13 @@ static void my_application_activate(GApplication* application) {
     gtk_window_set_title(window, "Hello Res");
   }
 
-  gtk_window_set_default_size(window, 460, 810);
+  GdkRectangle area = {0, 0, 1366, 900};
+  GdkDisplay* display = gtk_widget_get_display(GTK_WIDGET(window));
+  GdkMonitor* monitor = gdk_display_get_primary_monitor(display);
+  if (monitor == nullptr) monitor = gdk_display_get_monitor(display, 0);
+  if (monitor != nullptr) gdk_monitor_get_workarea(monitor, &area);
+  gtk_window_set_default_size(window, MIN(1280, area.width * 94 / 100),
+                              MIN(840, area.height * 90 / 100));
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   g_autofree gchar* icon = g_build_filename(

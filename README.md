@@ -52,7 +52,23 @@ On a fresh launch, the record lifts out of the Hello Res icon and its center ope
 - Use the track menu to play next, save to a playlist or browse the album or artist. Open Library, then Playlists, to find your likes and custom playlists.
 - Tap the artist name in Now Playing or open an artist from Library or Search. The artist page groups releases by album and ranks top songs by listening time.
 - Tap the bar chart on Home for listening stats. Browse seven-day periods or calendar months and select a day for its songs. The app saves daily listening time per track on this device. Totals start with version 0.5.0. Pauses and buffering are excluded. Seeking does not add the skipped time. Abrupt shutdowns can lose up to the last checkpoint (normally ten seconds).
-- Space toggles playback on Windows and Linux. Mouse dragging works on the horizontal shelves.
+
+## Desktop player
+
+<details>
+<summary>See Home and Now Playing on Linux</summary>
+
+![Home with Spotlight, recent albums, the queue and playback controls](docs/desktop/desktop.png)
+![Now Playing with artwork, waveform and transport controls](docs/desktop/nowplaying.png)
+
+</details>
+
+On Windows and Linux, choose **Add music** on Home to import files or a folder. Use the sidebar to open Search, Library, Listening stats, playlists and Settings. Narrowing the window reduces the sidebar to icons, then switches to the compact layout.
+
+- Use the Spotlight arrows to browse songs without interrupting playback. The heart beside **Play now** saves the featured song. The heart in the player bar saves the current song.
+- Press **Space** to play or pause. Drag the seek bar to change position, or click the speaker to mute and restore volume. Click the cover or expand button to open Now Playing.
+- Open **Play queue** to reorder songs by their handles. Click **×** to remove a queued song. The current song stays in the queue.
+- Drag a horizontal shelf to browse more songs. Right-click a cover on the recent shelf to open its track menu.
 
 ## Development
 
@@ -69,7 +85,7 @@ flutter build apk --release
 
 ### Linux development preview
 
-Use **+** or **Ctrl+O** to import files or an entire folder. Hello Res plays from the original paths, skips duplicate paths and looks for cover or folder images and matching LRC files. You can also open a local song from the file manager or pass its path to `hello_res`.
+Use **Add music** or **Ctrl+O** to import files or an entire folder. Hello Res plays from the original paths, skips duplicate paths and looks for cover or folder images and matching LRC files. You can also open a local song from the file manager or pass its path to `hello_res`.
 
 The Linux player supports queue edits, shuffle, repeat, speed, resume and optional crossfade. With crossfade off, mpv uses gapless playback where the files and output allow it. The bundled Rust decoder analyzes waveforms in the background and caches the 37 bars in the application cache.
 

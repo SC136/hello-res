@@ -14,7 +14,7 @@ import 'lyric_lines.dart';
 import 'haptics.dart';
 import 'player_morph.dart';
 import 'track_swipe.dart';
-import 'widgets.dart' show Cover, surface;
+import 'widgets.dart' show Cover, surface, Frosted, desktopLayout;
 
 part 'studio.dart';
 part 'studio_art.dart';
@@ -241,6 +241,7 @@ class NowPlayingState extends State<NowPlaying> with TickerProviderStateMixin {
               final wide =
                   bounds.maxWidth > 660 &&
                   bounds.maxWidth > bounds.maxHeight * 1.04;
+              final desktop = wide && desktopLayout(context);
               final compact = bounds.maxHeight < 630;
               final custom = design.style != ArtStyle.immersive;
               final hasStage = custom || _showLyrics || _reveal.value > 0;
@@ -263,7 +264,9 @@ class NowPlayingState extends State<NowPlaying> with TickerProviderStateMixin {
               final sleeve = record == null
                   ? screen
                   : Alignment.centerLeft.inscribe(
-                      const Size.square(46),
+                      Size.square(
+                        record.width == record.height ? record.width : 46.0,
+                      ),
                       record,
                     );
               // Keep the sleeve square at the dock. Once it opens across the
@@ -343,7 +346,7 @@ class NowPlayingState extends State<NowPlaying> with TickerProviderStateMixin {
                               ),
                             ),
                             child: SizedBox(
-                              height: hasStage
+                              height: hasStage && !desktop
                                   ? math.max(
                                       (compact ? 490.0 : 560.0) +
                                           math.max(
@@ -393,18 +396,31 @@ class NowPlayingState extends State<NowPlaying> with TickerProviderStateMixin {
                                           ? const Alignment(.9, 0)
                                           : Alignment.bottomCenter,
                                       child: SizedBox(
-                                        width: wide
+                                        width: desktop
+                                            ? math.min(
+                                                570,
+                                                bounds.maxWidth * .48,
+                                              )
+                                            : wide
                                             ? math.min(
                                                 510,
                                                 bounds.maxWidth * .45,
                                               )
                                             : 500,
-                                        child: _panel(
-                                          preview,
-                                          compact,
-                                          accent,
-                                          glass,
-                                        ),
+                                        child: desktop
+                                            ? _desktopPanel(
+                                                bounds,
+                                                preview,
+                                                compact,
+                                                accent,
+                                                glass,
+                                              )
+                                            : _panel(
+                                                preview,
+                                                compact,
+                                                accent,
+                                                glass,
+                                              ),
                                       ),
                                     ),
                                   ],
@@ -532,7 +548,7 @@ class NowPlayingState extends State<NowPlaying> with TickerProviderStateMixin {
     ],
   );
 
-  Widget _trackLabels(Track track, bool compact) {
+  Widget _trackLabels(Track track, bool compact, bool sideBySide) {
     final n = track.title.length;
     final size = n > 36
         ? 31.0
@@ -554,7 +570,7 @@ class NowPlayingState extends State<NowPlaying> with TickerProviderStateMixin {
               fontSize: lerpDouble(
                 compact ? math.min(42, size) : size,
                 28,
-                _mix,
+                sideBySide ? 0 : _mix,
               ),
               height: 1.05,
               letterSpacing: -1.2,
@@ -588,7 +604,52 @@ class NowPlayingState extends State<NowPlaying> with TickerProviderStateMixin {
   Track? _inspected;
   late Future<Map<String, String>> _details;
 
-  Widget _panel(TrackPreview preview, bool compact, Color accent, Color glass) {
+  Widget _desktopPanel(
+    BoxConstraints bounds,
+    TrackPreview preview,
+    bool compact,
+    Color accent,
+    Color glass,
+  ) {
+    final height = bounds.maxHeight - MediaQuery.paddingOf(context).vertical;
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: math.max(0, height - 94)),
+      child: Center(
+        child: Stack(
+          // The transport buttons move in from the bar outside this panel.
+          clipBehavior: Clip.none,
+          children: [
+            Positioned.fill(
+              child: IgnorePointer(
+                child: Opacity(
+                  opacity: extras,
+                  child: Frosted(
+                    radius: 30,
+                    color: glass.withValues(alpha: .25),
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.all(
+                compact || bounds.maxWidth < 880 ? 18 : 28,
+              ),
+              child: _panel(preview, compact, accent, glass, sideBySide: true),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _panel(
+    TrackPreview preview,
+    bool compact,
+    Color accent,
+    Color glass, {
+    bool sideBySide = false,
+  }) {
     final track = preview.prominent;
     if (_inspected?.id != music.current.id ||
         _inspected?.modified != music.current.modified) {
@@ -606,7 +667,7 @@ class NowPlayingState extends State<NowPlaying> with TickerProviderStateMixin {
                 track,
                 preview.pages(
                   duration: _motion(context, 440),
-                  build: (song) => _trackLabels(song, compact),
+                  build: (song) => _trackLabels(song, compact, sideBySide),
                 ),
               ),
             ),
@@ -726,7 +787,11 @@ class NowPlayingState extends State<NowPlaying> with TickerProviderStateMixin {
                 child: Transform.scale(
                   scale: 1 + .32 * t,
                   alignment: Alignment.centerLeft,
-                  child: MiniLabels(title: track.title, artist: track.artist),
+                  child: MiniLabels(
+                    title: track.title,
+                    artist: track.artist,
+                    large: desktopLayout(context),
+                  ),
                 ),
               ),
             ),
@@ -768,8 +833,8 @@ class NowPlayingState extends State<NowPlaying> with TickerProviderStateMixin {
                     children: [
                       Text(
                         label,
-                        style: const TextStyle(
-                          fontSize: 12,
+                        style: TextStyle(
+                          fontSize: desktopLayout(context) ? 15 : 12,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -1367,12 +1432,12 @@ class _TimelineState extends State<_Timeline>
                 Opacity(
                   opacity: const Interval(.5, .90).transform(widget.expansion),
                   child: DefaultTextStyle(
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'DM Sans',
-                      fontSize: 12,
+                      fontSize: desktopLayout(context) ? 14 : 12,
                       fontWeight: FontWeight.w500,
                       color: Colors.white70,
-                      fontFeatures: [FontFeature.tabularFigures()],
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,

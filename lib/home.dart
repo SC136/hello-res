@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'music.dart';
+import 'desktop_home.dart';
 import 'haptics.dart';
 import 'widgets.dart';
 
@@ -23,6 +24,9 @@ class _HomeTabState extends State<HomeTab> {
   @override
   Widget build(BuildContext context) {
     final m = widget.music;
+    if (desktopLayout(context)) {
+      return DesktopHome(music: m, library: widget.library);
+    }
     final top = MediaQuery.paddingOf(context).top;
     final wide = MediaQuery.sizeOf(context).width > 780;
     final recent = m.recent;

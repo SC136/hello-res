@@ -1,4 +1,5 @@
 #include <flutter/dart_project.h>
+#include <flutter_windows.h>
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
@@ -26,7 +27,17 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
-  Win32Window::Size size(460, 810);
+  RECT work_area{};
+  SystemParametersInfo(SPI_GETWORKAREA, 0, &work_area, 0);
+  const auto dpi = FlutterDesktopGetDpiForMonitor(
+      MonitorFromPoint({10, 10}, MONITOR_DEFAULTTOPRIMARY));
+  const double scale = dpi > 0 ? dpi / 96.0 : 1.0;
+  const auto width = static_cast<unsigned int>(
+      (work_area.right - work_area.left) * .94 / scale);
+  const auto height = static_cast<unsigned int>(
+      (work_area.bottom - work_area.top) * .90 / scale);
+  Win32Window::Size size(width > 0 && width < 1280 ? width : 1280,
+                         height > 0 && height < 840 ? height : 840);
   if (!window.Create(L"Hello Res", origin, size)) {
     return EXIT_FAILURE;
   }

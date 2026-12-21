@@ -677,7 +677,7 @@ class Music extends ChangeNotifier {
     _change();
   }
 
-  void toggleLike() => _like(current);
+  void toggleLike([Track? track]) => _like(track ?? current);
   void _like(Track song) {
     if (!_likes.add(song.id)) _likes.remove(song.id);
     _prefs?.setStringList('likes', _likes.toList());

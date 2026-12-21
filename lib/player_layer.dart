@@ -3,11 +3,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'dock.dart';
+import 'desktop.dart';
 import 'haptics.dart';
 import 'music.dart';
 import 'now_playing.dart';
 import 'player_morph.dart';
-import 'widgets.dart' show surface;
+import 'widgets.dart' show surface, desktopLayout;
 
 /// Detail routes sit above the shell, sometimes with Settings or a sheet
 /// between them. Keep navigation tied to the same player across those routes.
@@ -164,7 +165,12 @@ class _PlayerLayerState extends State<PlayerLayer>
     final duration = reduced || distance == 0
         ? Duration.zero
         : Duration(
-            milliseconds: ((open ? 640 : 580) * math.sqrt(distance)).round(),
+            milliseconds:
+                ((desktopLayout(context)
+                            ? (open ? 440 : 360)
+                            : (open ? 640 : 580)) *
+                        math.sqrt(distance))
+                    .round(),
           );
     _progress
         .animateTo(
@@ -185,6 +191,7 @@ class _PlayerLayerState extends State<PlayerLayer>
 
   @override
   Widget build(BuildContext context) {
+    final desktop = desktopLayout(context);
     final dock = _dock;
     final active = dock != null;
     final covered = active && _settled;
@@ -219,8 +226,38 @@ class _PlayerLayerState extends State<PlayerLayer>
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
-                          RepaintBoundary(child: widget.child),
-                          if (showDock) ...[
+                          Row(
+                            children: [
+                              if (desktop)
+                                DesktopRail(
+                                  music: widget.music,
+                                  tab: widget.tab,
+                                  select: widget.select,
+                                  detail: widget.detail,
+                                ),
+                              Expanded(
+                                key: const ValueKey('content'),
+                                child: RepaintBoundary(child: widget.child),
+                              ),
+                            ],
+                          ),
+                          if (desktop)
+                            Positioned(
+                              left: 16,
+                              right: 16,
+                              bottom: inset + 14,
+                              child: FadeTransition(
+                                opacity: _dockOpacity,
+                                child: DesktopPlayer(
+                                  music: widget.music,
+                                  anchors: _anchors,
+                                  open: _open,
+                                  drag: this,
+                                  lifted: active,
+                                ),
+                              ),
+                            )
+                          else if (showDock) ...[
                             // Fade only the scrolling content. Keep the dock and
                             // the system gesture area clear of moving text.
                             Positioned(

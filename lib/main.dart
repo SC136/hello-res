@@ -217,6 +217,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final reduced = MediaQuery.disableAnimationsOf(context);
+    final desktop = desktopLayout(context);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light.copyWith(
         systemNavigationBarColor: surface,
@@ -245,18 +246,27 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                         child: ExcludeSemantics(
                           excluding: i != tab,
                           child: AnimatedSlide(
-                            offset: Offset((i - tab) * .06, 0),
+                            offset: desktop
+                                ? Offset(0, i == tab ? 0 : .022)
+                                : Offset((i - tab) * .06, 0),
                             curve: curve,
-                            duration: reduced ? Duration.zero : motion,
+                            duration: reduced
+                                ? Duration.zero
+                                : desktop
+                                ? const Duration(milliseconds: 290)
+                                : motion,
                             child: AnimatedOpacity(
                               opacity: i == tab ? 1 : 0,
                               curve: curve,
                               duration: reduced
                                   ? Duration.zero
-                                  : const Duration(milliseconds: 380),
+                                  : Duration(milliseconds: desktop ? 190 : 380),
                               child: TickerMode(
                                 enabled: i == tab,
-                                child: tabs[i],
+                                child: ExcludeFocus(
+                                  excluding: i != tab,
+                                  child: tabs[i],
+                                ),
                               ),
                             ),
                           ),

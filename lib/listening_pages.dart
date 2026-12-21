@@ -352,6 +352,7 @@ class _ListeningPageState extends State<_ListeningPage> {
   String label(DateTime day) => '${day.day} ${months[day.month - 1]}';
 
   List<Widget> stats() {
+    final desktop = desktopLayout(context);
     final now = DateTime.now();
     final first = monthly
         ? DateTime(now.year, now.month - offset)
@@ -389,7 +390,7 @@ class _ListeningPageState extends State<_ListeningPage> {
         pinned: true,
         backgroundColor: surface,
         leading: closeButton(),
-        expandedHeight: 130,
+        expandedHeight: desktop ? 96 : 130,
         flexibleSpace: FlexibleSpaceBar(
           titlePadding: const EdgeInsets.only(left: 58, bottom: 14),
           title: Text('Listening stats', style: heading(22)),
@@ -429,14 +430,17 @@ class _ListeningPageState extends State<_ListeningPage> {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(26),
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      Color.lerp(surface, accent, .26)!,
-                      const Color(0xff211f21),
-                    ],
-                  ),
+                  color: desktop ? const Color(0xff211f21) : null,
+                  gradient: desktop
+                      ? null
+                      : LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            Color.lerp(surface, accent, .26)!,
+                            const Color(0xff211f21),
+                          ],
+                        ),
                 ),
                 child: Padding(
                   padding: const EdgeInsets.all(16),
@@ -587,13 +591,17 @@ class _ListeningPageState extends State<_ListeningPage> {
                       const SizedBox(height: 14),
                       Text(
                         day != null
-                            ? 'Tap again for the full period'
+                            ? desktop
+                                  ? 'Click again for the full period'
+                                  : 'Tap again for the full period'
+                            : desktop
+                            ? 'Click or drag to explore a day'
                             : monthly
                             ? 'Slide across the month to explore'
                             : 'Tap or slide to explore a day',
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: Colors.white70,
-                          fontSize: 12,
+                          fontSize: desktop ? 15 : 12,
                         ),
                       ),
                     ],

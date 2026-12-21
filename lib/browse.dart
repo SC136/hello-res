@@ -276,8 +276,8 @@ class _SearchTabState extends State<SearchTab> {
         onChanged: _change,
         textInputAction: TextInputAction.search,
         onTapOutside: (_) => FocusScope.of(context).unfocus(),
-        style: const TextStyle(
-          fontSize: 16,
+        style: TextStyle(
+          fontSize: desktopLayout(context) ? 18 : 16,
           fontWeight: FontWeight.w500,
           color: _ink,
         ),
@@ -372,7 +372,7 @@ class _LibraryTabState extends State<LibraryTab> {
               child: Text(
                 shelf.label,
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: desktopLayout(context) ? 16 : 13,
                   height: 1.38,
                   fontWeight: FontWeight.w600,
                   color: active ? const Color(0xff351b14) : _ink,
@@ -564,47 +564,63 @@ Widget _page(
 }) {
   return DecoratedBox(
     decoration: BoxDecoration(
-      gradient: RadialGradient(
-        center: Alignment.topCenter,
-        radius: 1.25,
-        colors: [
-          title == 'Search' ? const Color(0xff392923) : const Color(0xff3b2334),
-          surface,
-        ],
-      ),
-    ),
-    child: CustomScrollView(
-      controller: controller,
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      slivers: [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              MediaQuery.paddingOf(context).top + 20,
-              20,
-              0,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(child: Text(title, style: _titleStyle)),
-                    ...actions,
-                  ],
-                ),
-                const SizedBox(height: 22),
-                controls,
+      gradient: desktopLayout(context)
+          ? null
+          : RadialGradient(
+              center: Alignment.topCenter,
+              radius: 1.25,
+              colors: [
+                title == 'Search'
+                    ? const Color(0xff392923)
+                    : const Color(0xff3b2334),
+                surface,
               ],
             ),
+    ),
+    child: Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: desktopLayout(context) ? 14 : 0,
+      ),
+      child: CustomScrollView(
+        controller: controller,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                MediaQuery.paddingOf(context).top + 20,
+                20,
+                0,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: desktopLayout(context)
+                              ? heading(40)
+                              : _titleStyle,
+                        ),
+                      ),
+                      ...actions,
+                    ],
+                  ),
+                  const SizedBox(height: 22),
+                  controls,
+                ],
+              ),
+            ),
           ),
-        ),
-        ...slivers,
-        SliverToBoxAdapter(
-          child: SizedBox(height: 184 + MediaQuery.paddingOf(context).bottom),
-        ),
-      ],
+          ...slivers,
+          SliverToBoxAdapter(
+            child: SizedBox(height: 184 + MediaQuery.paddingOf(context).bottom),
+          ),
+        ],
+      ),
     ),
   );
 }
@@ -633,13 +649,18 @@ Widget _rows(
   ValueChanged<_Group>? onForget,
 }) => SliverList.builder(
   itemCount: groups.length,
-  itemBuilder: (_, i) {
+  itemBuilder: (context, i) {
+    final desktop = desktopLayout(context);
     final g = groups[i];
     return ListTile(
       contentPadding: _sides,
       onTap: () => open(g),
       leading: g.tracks.isNotEmpty && g.kind != _Kind.favorites
-          ? Cover(g.tracks.first, radius: g.kind == _Kind.artist ? 24 : 9)
+          ? Cover(
+              g.tracks.first,
+              size: desktop ? 56 : 48,
+              radius: g.kind == _Kind.artist ? 28 : 9,
+            )
           : CircleAvatar(
               radius: 24,
               backgroundColor: _peach,
@@ -654,7 +675,10 @@ Widget _rows(
         g.name,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontWeight: FontWeight.w700),
+        style: TextStyle(
+          fontSize: desktop ? 18 : null,
+          fontWeight: FontWeight.w700,
+        ),
       ),
       subtitle: Text(
         g.subtitle,
@@ -687,9 +711,10 @@ Widget _grid(
 }) => SliverPadding(
   padding: _sides,
   sliver: SliverLayoutBuilder(
-    builder: (_, constraints) {
+    builder: (context, constraints) {
       final width = constraints.crossAxisExtent;
-      final count = (width / 195).round().clamp(2, 8);
+      final desktop = desktopLayout(context);
+      final count = (width / (desktop ? 225 : 195)).round().clamp(2, 8);
       final side = (width - (count - 1) * 14) / count;
       return SliverGrid.builder(
         itemCount: groups.length,
@@ -697,7 +722,11 @@ Widget _grid(
           crossAxisCount: count,
           crossAxisSpacing: 14,
           mainAxisSpacing: 16,
-          mainAxisExtent: genres ? 104 : side + 54,
+          mainAxisExtent: genres
+              ? (desktop ? 140 : 104)
+              : desktop
+              ? side + 10 + MediaQuery.textScalerOf(context).scale(36) * 1.45
+              : side + 54,
         ),
         itemBuilder: (_, i) {
           final group = groups[i];
@@ -719,7 +748,11 @@ Widget _grid(
                           bottom: -20,
                           child: Transform.rotate(
                             angle: .28,
-                            child: Cover(t, size: 86, radius: 8),
+                            child: Cover(
+                              t,
+                              size: desktop ? 108 : 86,
+                              radius: 8,
+                            ),
                           ),
                         ),
                         Padding(
@@ -728,7 +761,7 @@ Widget _grid(
                             group.name,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: heading(18),
+                            style: heading(desktopLayout(context) ? 22 : 18),
                           ),
                         ),
                       ],
@@ -743,9 +776,9 @@ Widget _grid(
                         group.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.w700,
-                          fontSize: 16,
+                          fontSize: desktop ? 18 : 16,
                           letterSpacing: -.5,
                         ),
                       ),
@@ -753,7 +786,10 @@ Widget _grid(
                         t.artist,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 14, color: _muted),
+                        style: TextStyle(
+                          fontSize: desktop ? 15 : 14,
+                          color: _muted,
+                        ),
                       ),
                     ],
                   ),
